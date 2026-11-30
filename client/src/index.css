@@ -363,3 +363,14 @@ body {
 .bz-sheet.bz-flipped .bz-sheet-inner { transform: rotateY(180deg); }
 .bz-sheet-face { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .bz-sheet-back { transform: rotateY(180deg); }
+
+/* ---------- the Sound pill (components/ui/SoundToggle) ---------- */
+.bz-snd .bz-snd-waves path, .bz-snd .bz-snd-slash { transition: opacity .2s var(--ease-bidzy); }
+.bz-snd .bz-snd-slash { opacity: 0; }
+.bz-snd[aria-pressed="false"] .bz-snd-waves path { opacity: 0; }
+.bz-snd[aria-pressed="false"] .bz-snd-slash { opacity: 1; }
+/* the waves pulse once when you turn sound on */
+.bz-snd-ping .bz-snd-waves path { animation: bz-snd-wave .5s var(--ease-bidzy); }
+.bz-snd-ping .bz-snd-waves path:nth-child(2) { animation-delay: .08s; }
+@keyframes bz-snd-wave { 40% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .bz-snd-ping .bz-snd-waves path { animation: none; } }

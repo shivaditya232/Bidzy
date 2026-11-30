@@ -18,6 +18,9 @@ import { errorMessage } from '../api/axios'
 import { formatMoney } from '../utils/money'
 import { teamStyle } from '../utils/color'
 import { nextBid, idOf, placeInFirstOpen, upcomingPlayers, boughtByTeam, teamGlow } from '../utils/board'
+import SoundToggle from '../components/ui/SoundToggle'
+import { playSound } from '../utils/sound'
+import { bidCue, finishCue, tickDue } from '../utils/soundCues'
 
 const HAMMER_MS=2800 // how long SOLD / UNSOLD stays up before the next player rolls in
 
@@ -38,6 +41,8 @@ function AuctionBoard(){
     const toastTimer=useRef(null)
     const saveTimer=useRef(null)
     const saveSeq=useRef(0)
+    const leaderRef=useRef('')    // who led before this bid (for the "you're outbid" sound)
+    const lastTick=useRef(null)   // {endsAt, second} of the last clock tick
     const homeCountry=room.settings?.rules?.homeCountry||'India'
 
     const showToast=useCallback((message,tone='bad')=>{
@@ -52,6 +57,7 @@ function AuctionBoard(){
             getAuction(roomId),getPlayers(roomId),getTeams(roomId),getMyMember(roomId),getMyLineup(roomId)
         ])
         setData({session:auction.populatedSession,players,teams,mine,lineup:lineup.lineup,unplaced:lineup.unplaced})
+        leaderRef.current=idOf(auction.populatedSession?.highestBidder)
         const rows=(auction.recentBids||[]).map(b=>({key:`${idOf(b.team)}-${b.amount}`,teamId:idOf(b.team),amount:b.amount}))
         setFeed(rows.filter((row,i)=>rows.findIndex(r=>r.key===row.key)===i))
         return {players,lineup:lineup.lineup}
@@ -106,6 +112,9 @@ function AuctionBoard(){
     useEffect(()=>{
         const onStarted=()=>{ loadAll().catch(()=>{}) }
         const onBid=(event)=>{
+            const bidderId=idOf(event.highestBidder)
+            playSound(bidCue({bidderId,myId:me.id,previousLeaderId:leaderRef.current}))
+            leaderRef.current=bidderId
             setData(prev=>prev ? {...prev,session:{...prev.session,currentPrice:event.currentPrice,highestBidder:event.highestBidder,timerEndsAt:event.timerEndsAt}} : prev)
             // the same bid can arrive twice (live event + a reload that already has it): keep it once
             const key=`${idOf(event.highestBidder)}-${event.currentPrice}`
@@ -116,6 +125,8 @@ function AuctionBoard(){
             const done=event.finishedPlayer
             const sold=done?.status==='sold'
             const mineWon=sold&&String(done.soldTo)===String(me.id)
+            playSound(finishCue({status:done?.status,soldTo:done?.soldTo,myId:me.id}))
+            leaderRef.current=''
             setHammer({key:done?.id||Date.now(),sold,detail:sold ? `${mineWon ? 'To you' : `To ${done.teamName}`} · ${formatMoney(done.soldPrice)}` : undefined})
             setAnnounce(sold ? `Sold to ${mineWon ? 'you' : done.teamName} for ${formatMoney(done.soldPrice)}` : `${done?.name} unsold`)
             setTimeout(async()=>{
@@ -145,6 +156,17 @@ function AuctionBoard(){
         const tick=setInterval(()=>setNow(Date.now()),200)
         return ()=>{ clearInterval(tick); clearTimeout(toastTimer.current); clearTimeout(saveTimer.current) }
     },[])
+
+    // the clock ticks out loud in the last 3 seconds (a new bid restarts the count)
+    const endsAt=data?.session?.status==='live' ? data.session.timerEndsAt : null
+    useEffect(()=>{
+        if(!endsAt||hammer) return
+        const second=tickDue({msLeft:new Date(endsAt).getTime()-now,endsAt,last:lastTick.current})
+        if(second){
+            lastTick.current={endsAt,second}
+            playSound('tick',second)
+        }
+    },[now,endsAt,hammer])
 
     const closePopup=useCallback(()=>setPopup(null),[])
     const openXi=useCallback(()=>setPopup('xi'),[])
@@ -225,6 +247,7 @@ function AuctionBoard(){
                         <div className={pill}><small className={pillLabel}>Purse left</small><b className={pillValue}>{formatMoney(mine.purseRemaining)}</b></div>
                         <div className={pill}><small className={pillLabel}>Squad</small><b className={pillValue}>{mine.squadSize} / {rules.squadMax}</b></div>
                         <div className={pill}><small className={pillLabel}>Overseas</small><b className={pillValue}>{mine.overseasCount} / {rules.overseasMax}</b></div>
+                        <SoundToggle />
                     </div>
                 </header>
 

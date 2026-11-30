@@ -24,6 +24,9 @@ import { getRoom } from '../api/rooms'
 import { errorMessage } from '../api/axios'
 import { formatMoney } from '../utils/money'
 import { idOf, isOverseas, upcomingPlayers, teamGlow } from '../utils/board'
+import SoundToggle from '../components/ui/SoundToggle'
+import { playSound, primeSound } from '../utils/sound'
+import { bidCue, finishCue } from '../utils/soundCues'
 import { groupBySet, startChecks, canStart, auctionProgress, teamSummaries, biggestBuy } from '../utils/host'
 
 const HAMMER_MS=2800
@@ -85,7 +88,9 @@ function HostDashboard(){
             getTeams(roomId).then(list=>setData(prev=>prev ? {...prev,teams:list} : prev)).catch(()=>{})
         }
         const onStarted=()=>{ loadAll().catch(()=>{}) }
+        // the host hears every bid as a rival's paddle (no outbid nudge or clock ticks: he isn't bidding)
         const onBid=(event)=>{
+            playSound(bidCue({bidderId:idOf(event.highestBidder),myId:null}))
             setData(prev=>prev ? {...prev,session:{...prev.session,currentPrice:event.currentPrice,highestBidder:event.highestBidder,timerEndsAt:event.timerEndsAt}} : prev)
             const key=`${idOf(event.highestBidder)}-${event.currentPrice}`
             setFeed(prev=>prev.some(b=>b.key===key) ? prev : [{key,teamId:idOf(event.highestBidder),amount:event.currentPrice},...prev].slice(0,5))
@@ -93,6 +98,7 @@ function HostDashboard(){
         const onFinished=(event)=>{
             const done=event.finishedPlayer
             const sold=done?.status==='sold'
+            playSound(finishCue({status:done?.status,myId:null}))
             setHammer({key:done?.id||Date.now(),sold,detail:sold ? `To ${done.teamName} · ${formatMoney(done.soldPrice)}` : undefined})
             setTimeout(()=>{
                 setHammer(null)
@@ -113,6 +119,9 @@ function HostDashboard(){
             socket.off('auction-ended',onFinished)
         }
     },[roomId,loadAll,showToast])
+
+    // the host's first tap (usually "Start") turns sound on, before the Sound pill shows up
+    useEffect(()=>{ primeSound() },[])
 
     useEffect(()=>{
         const tick=setInterval(()=>setNow(Date.now()),200)
@@ -172,6 +181,7 @@ function HostDashboard(){
                         <span className="truncate font-semibold text-fg-2">{room.name}</span>
                     </div>
                     <div className="flex items-center gap-2">
+                        {phase==='live' && <SoundToggle className="mr-1.5" />}
                         <span className="rounded-[7px] bg-floodlight/10 px-2 py-[3px] font-num text-sm font-black tracking-[.04em] text-floodlight ring-1 ring-floodlight/35 ring-inset">HOST</span>
                         <span className="text-sm text-fg-2">You run this auction</span>
                     </div>
