@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import Aura from '../components/ui/Aura'
+import BackLink from '../components/ui/BackLink'
+import { Skel, SkelCards } from '../components/ui/PageSkeleton'
 import RoomHeader from '../components/results/RoomHeader'
 import TeamSheet from '../components/results/TeamSheet'
 import { useRoom } from '../components/roomContext'
@@ -34,14 +36,19 @@ function AuctionRoundDetail(){
         return ()=>{ cancelled=true }
     },[roomId,id])
 
-    const back=<Link to={`/rooms/${roomId}/history`} className="mb-1.5 inline-block rounded text-[13px] font-semibold text-fg-2 no-underline hover:text-fg focus-visible:outline-2 focus-visible:outline-fg">← Past auctions</Link>
 
     return (
         <Aura variant="page" className="min-h-screen bg-night font-text text-[15px] text-fg antialiased">
             <div className="mx-auto max-w-[1240px] px-4 pt-[18px] pb-12 sm:px-5">
                 <RoomHeader room={room} />
-                {back}
+                <BackLink to={`/rooms/${roomId}/history`} className="-mt-3">Past auctions</BackLink>
                 {error && <p role="alert" className="m-0 rounded-xl bg-alert/10 px-3.5 py-2.5 text-sm text-alert">{error}</p>}
+                {!data&&!error && (
+                    <div className="grid gap-6">
+                        <div className="grid gap-2.5"><Skel className="h-3 w-32" /><Skel className="h-14 w-[min(380px,80%)]" /></div>
+                        <SkelCards count={4} className="h-[260px]" />
+                    </div>
+                )}
                 {data && (()=>{
                     const { round, number, teams }=data
                     const t=roundTotals(round.results)
@@ -64,7 +71,7 @@ function AuctionRoundDetail(){
                             {sheets.length===0
                                 ? <p className="m-0 text-fg-2">Nobody was sold in this round.</p>
                                 : (
-                                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(330px,100%),1fr))] items-start gap-4">
+                                    <div className="bz-rise grid grid-cols-[repeat(auto-fill,minmax(min(330px,100%),1fr))] items-start gap-4">
                                         {sheets.map(({team,squad,spent})=>{
                                             const known=teamByName(team.teamName,teams,franchises)
                                             return <TeamSheet key={team.teamName} team={known} glow={teamGlow(known,byCode)} squad={squad} spent={spent}

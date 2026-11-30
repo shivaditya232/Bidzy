@@ -363,6 +363,11 @@ body {
 .bz-sheet.bz-flipped .bz-sheet-inner { transform: rotateY(180deg); }
 .bz-sheet-face { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .bz-sheet-back { transform: rotateY(180deg); }
+/* only the face you can see sets the sheet's height: the other one floats over it,
+   so a short front doesn't sit on top of a tall empty gap the size of the XI */
+.bz-sheet-face { align-self: start; }
+.bz-sheet:not(.bz-flipped) .bz-sheet-back, .bz-sheet.bz-flipped .bz-sheet-front { position: absolute; top: 0; left: 0; right: 0; }
+.bz-sheet-inner { position: relative; }
 
 /* ---------- the Sound pill (components/ui/SoundToggle) ---------- */
 .bz-snd .bz-snd-waves path, .bz-snd .bz-snd-slash { transition: opacity .2s var(--ease-bidzy); }
@@ -374,3 +379,81 @@ body {
 .bz-snd-ping .bz-snd-waves path:nth-child(2) { animation-delay: .08s; }
 @keyframes bz-snd-wave { 40% { opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .bz-snd-ping .bz-snd-waves path { animation: none; } }
+
+/* ---------- loading outlines (components/ui/PageSkeleton) ----------
+   a grey shape with a slow floodlight sweeping across it */
+.bz-skel {
+  position: relative; overflow: hidden;
+  background: rgb(255 255 255 / .045);
+  border: 1px solid rgb(255 255 255 / .04);
+}
+.bz-skel::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(100deg in oklab, transparent 30%, rgb(255 241 207 / .07) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: bz-sweep 1.6s var(--ease-bidzy) infinite;
+}
+@keyframes bz-sweep { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .bz-skel::after { animation: none; opacity: 0; } }
+
+/* ---------- cards you can open (room cards, past rounds) ----------
+   lift and catch the light on hover; press in on tap */
+.bz-card { transition: transform .22s var(--ease-bidzy), border-color .22s var(--ease-bidzy), box-shadow .22s var(--ease-bidzy); }
+@media (hover: hover) {
+  .bz-card:hover { transform: translateY(-4px); box-shadow: 0 26px 44px -26px var(--bz-card-glow, rgb(255 241 207 / .4)); }
+}
+.bz-card:active { transform: translateY(-1px) scale(.985); transition-duration: .08s; }
+.bz-card-team { --bz-card-glow: color-mix(in oklab, var(--team-p, #FFF1CF) 60%, transparent); }
+@media (prefers-reduced-motion: reduce) { .bz-card, .bz-card:hover, .bz-card:active { transform: none; } }
+
+/* ---------- pages rise in once their data arrives ----------
+   each top-level block slides up a few px and fades in, one after another.
+   "backwards" fill: no transform is left behind, so fixed popups inside still work. */
+.bz-rise > * { animation: bz-rise .5s var(--ease-bidzy) backwards; }
+.bz-rise > :nth-child(2) { animation-delay: 60ms; }
+.bz-rise > :nth-child(3) { animation-delay: 120ms; }
+.bz-rise > :nth-child(4) { animation-delay: 180ms; }
+.bz-rise > :nth-child(n+5) { animation-delay: 240ms; }
+@keyframes bz-rise { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .bz-rise > * { animation: none; } }
+
+/* ---------- the phone bid bar (components/board/BidBar) ----------
+   slides up from the bottom when the big paddle is scrolled out of view */
+.bz-bidbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  background: linear-gradient(to top, var(--color-night) 55%, transparent);
+  transform: translateY(115%); transition: transform .35s var(--ease-bidzy);
+  pointer-events: none;
+}
+.bz-bidbar.is-on { transform: none; pointer-events: auto; }
+.bz-bidbar-clock {
+  position: absolute; left: 12px; right: 12px; top: 4px; height: 3px; border-radius: 3px; transform-origin: left;
+  background: var(--team-p); box-shadow: 0 0 14px 1px color-mix(in oklab, var(--team-p) 70%, transparent);
+  transition: transform .2s linear;
+}
+.bz-bidbar-clock.bz-hurry { background: var(--color-alert); box-shadow: 0 0 14px 1px rgb(255 107 94 / .7); }
+.bz-bidbar-btn {
+  width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 8px 16px 8px 8px; border: 0; border-radius: 999px; cursor: pointer; color: var(--team-ink, #fff);
+  background: linear-gradient(110deg in oklab, var(--team-p), var(--team-pd));
+  box-shadow: 0 14px 30px -12px color-mix(in oklab, var(--team-p) 70%, transparent), inset 0 1px 0 rgb(255 255 255 / .25);
+  font-family: var(--font-text);
+  transition: transform .12s var(--ease-bidzy), filter .2s;
+}
+.bz-bidbar-btn:active:not(:disabled) { transform: scale(.97) translateY(1px); filter: brightness(1.15); }
+.bz-bidbar-btn:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 3px; }
+.bz-bidbar-btn:disabled { cursor: default; filter: saturate(.55) brightness(.8); }
+.bz-bidbar-btn.is-leading { filter: none; box-shadow: 0 0 0 2px var(--color-floodlight), 0 14px 30px -12px color-mix(in oklab, var(--team-p) 70%, transparent); }
+.bz-bidbar-disc {
+  width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--font-num); font-weight: 900; font-size: 17px;
+  background: radial-gradient(80% 80% at 30% 25% in oklab, color-mix(in oklab, var(--team-p) 80%, #fff), var(--team-p) 45%, var(--team-pd));
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / .2), 0 0 0 2px rgb(255 255 255 / .35);
+}
+.bz-bidbar-secs {
+  min-width: 34px; height: 34px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center;
+  font-family: var(--font-num); font-weight: 900; font-size: 18px; background: rgb(0 0 0 / .28); color: #fff;
+}
+.bz-bidbar-secs.bz-hurry { background: var(--color-alert); }
+@media (prefers-reduced-motion: reduce) { .bz-bidbar, .bz-bidbar-clock { transition: none; } }

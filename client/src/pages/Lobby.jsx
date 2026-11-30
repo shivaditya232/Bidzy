@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import Aura from '../components/ui/Aura'
 import Button from '../components/ui/Button'
 import Toast from '../components/ui/Toast'
+import { SkelCards } from '../components/ui/PageSkeleton'
 import RoomCard from '../components/RoomCard'
 import CreateRoomPopup from '../components/CreateRoomPopup'
 import JoinRoomPopup from '../components/JoinRoomPopup'
@@ -107,6 +108,7 @@ function Lobby(){
                     </div>
                 )}
 
+                {!rooms&&!loadError && <SkelCards count={3} />}
                 {rooms&&rooms.length===0 && (
                     <div className="grid justify-items-center gap-3.5 rounded-3xl border border-dashed border-white/15 px-5 py-12 text-center">
                         {/* an empty ground: the boundary arc and the pitch */}
@@ -124,7 +126,7 @@ function Lobby(){
                             <h2 className="m-0 font-num text-[30px] font-black tracking-[.02em] uppercase">Your rooms</h2>
                             <span className="text-sm text-fg-3">{sorted.length===1 ? '1 room' : `${sorted.length} rooms`}</span>
                         </div>
-                        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4">
+                        <div className="bz-rise grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4">
                             {sorted.map(entry=>(
                                 <RoomCard
                                     key={entry.room._id}

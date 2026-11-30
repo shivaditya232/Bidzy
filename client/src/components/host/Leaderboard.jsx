@@ -1,4 +1,5 @@
 import TeamTag from '../board/TeamTag'
+import RollingNumber from '../ui/RollingNumber'
 import { teamGlow } from '../../utils/board'
 import { formatMoney } from '../../utils/money'
 
@@ -22,11 +23,11 @@ function Leaderboard({ teams, franchisesByCode, leaderId }) {
                                 {leads && <span className="ml-1 text-[10px] font-bold tracking-[.12em] text-floodlight">BIDDING</span>}
                             </small>
                             <span className="mt-[5px] block h-1 overflow-hidden rounded-sm bg-white/10" aria-hidden="true">
-                                <i className="block h-full" style={{width:`${left}%`,background:`linear-gradient(90deg in oklab,${glow.pd},${glow.p})`}} />
+                                <i className="block h-full transition-[width] duration-700 ease-bidzy" style={{width:`${left}%`,background:`linear-gradient(90deg in oklab,${glow.pd},${glow.p})`}} />
                             </span>
                         </span>
                         <span className="text-right font-num text-[19px] font-extrabold tabular-nums">
-                            {formatMoney(team.purseRemaining)}<small className="block font-text text-[11px] font-semibold text-fg-3">left</small>
+                            <RollingNumber value={formatMoney(team.purseRemaining)} /><small className="block font-text text-[11px] font-semibold text-fg-3">left</small>
                         </span>
                     </li>
                 )

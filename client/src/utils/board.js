@@ -15,13 +15,15 @@ export const nextBid=(price,increments)=>price+bidStep(price,increments)
 export const statsFor=(player)=>{
     const s=player?.stats||{}
     const n=(v)=>v??0
+    // a rate of 0 means we don't know it (e.g. no strike rate in the source data): show a dash, not 0
+    const r=(v)=>v ? v : '–'
     if(player?.role==='Bowler'){
-        return [['Matches',n(s.matches)],['Wickets',n(s.wickets)],['Economy',n(s.bowlingEconomy)],['Runs',n(s.runs)]]
+        return [['Matches',n(s.matches)],['Wickets',n(s.wickets)],['Economy',r(s.bowlingEconomy)],['Runs',n(s.runs)]]
     }
     if(player?.role==='Allrounder'){
-        return [['Matches',n(s.matches)],['Runs',n(s.runs)],['Wickets',n(s.wickets)],['Strike rate',n(s.strikeRate)]]
+        return [['Matches',n(s.matches)],['Runs',n(s.runs)],['Wickets',n(s.wickets)],['Strike rate',r(s.strikeRate)]]
     }
-    return [['Matches',n(s.matches)],['Runs',n(s.runs)],['Average',n(s.battingAverage)],['Strike rate',n(s.strikeRate)]]
+    return [['Matches',n(s.matches)],['Runs',n(s.runs)],['Average',r(s.battingAverage)],['Strike rate',r(s.strikeRate)]]
 }
 
 export const isOverseas=(player,homeCountry='India')=>Boolean(player?.country)&&player.country.trim().toLowerCase()!==String(homeCountry).trim().toLowerCase()

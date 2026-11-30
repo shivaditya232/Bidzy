@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Aura from '../components/ui/Aura'
 import Button from '../components/ui/Button'
+import BackLink from '../components/ui/BackLink'
+import { SkelCards } from '../components/ui/PageSkeleton'
 import RoomHeader from '../components/results/RoomHeader'
 import TeamTag from '../components/board/TeamTag'
 import PlayerAvatar from '../components/board/PlayerAvatar'
@@ -39,12 +41,14 @@ function PastAuctions(){
                 <RoomHeader room={room}>
                     <Button as={Link} to={`/rooms/${roomId}/results`} kind="secondary" size="sm">Results</Button>
                 </RoomHeader>
+                <BackLink to={`/rooms/${roomId}/results`} className="-mt-3">Results</BackLink>
 
                 <span className="text-xs font-semibold tracking-[.16em] text-fg-2 uppercase">Past auctions</span>
                 <h1 className="mt-1.5 mb-1.5 font-num text-[clamp(44px,7vw,84px)] leading-[.88] font-black uppercase">Every round</h1>
                 <p className="m-0 mb-[22px] max-w-[60ch] text-base text-fg-2">Each time the host starts a new round, the last one is saved here.</p>
 
                 {error && <p role="alert" className="m-0 rounded-xl bg-alert/10 px-3.5 py-2.5 text-sm text-alert">{error}</p>}
+                {!rounds&&!error && <SkelCards count={3} className="h-[250px]" />}
                 {rounds&&rounds.length===0 && (
                     <div className="grid justify-items-center gap-2 rounded-3xl border border-dashed border-white/15 px-5 py-12 text-center">
                         <h2 className="m-0 font-num text-[30px] font-black uppercase">No saved rounds yet</h2>
@@ -52,7 +56,7 @@ function PastAuctions(){
                     </div>
                 )}
                 {rounds&&rounds.length>0 && (
-                    <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-3.5 p-0">
+                    <ul className="bz-rise m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-3.5 p-0">
                         {rounds.map(round=>{
                             const t=roundTotals(round.results)
                             const topTeam=t.top ? teamByName(t.top.teamName,teams,franchises) : null
@@ -60,7 +64,7 @@ function PastAuctions(){
                             return (
                                 <li key={round._id}>
                                     <Link to={`/rooms/${roomId}/history/${round._id}`}
-                                        className="relative isolate grid gap-3.5 overflow-hidden rounded-[22px] border border-line bg-night-2 p-[18px] text-fg no-underline transition-[transform,border-color] duration-200 ease-bidzy hover:-translate-y-[3px] hover:border-white/15 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-fg">
+                                        className="relative isolate grid gap-3.5 overflow-hidden rounded-[22px] border border-line bg-night-2 p-[18px] bz-card text-fg no-underline hover:border-white/15 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-fg">
                                         <span aria-hidden="true" className="absolute inset-0 -z-10 opacity-45"
                                             style={{background:`radial-gradient(80% 60% at 100% 0% in oklab,${glow ? glow.p : 'var(--color-pitch)'},transparent 70%)`}} />
                                         <span>

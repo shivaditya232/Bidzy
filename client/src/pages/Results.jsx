@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import Aura from '../components/ui/Aura'
 import Button from '../components/ui/Button'
 import RoomHeader from '../components/results/RoomHeader'
+import BackLink from '../components/ui/BackLink'
+import PageSkeleton from '../components/ui/PageSkeleton'
 import TeamSheet from '../components/results/TeamSheet'
 import { useRoom } from '../components/roomContext'
 import { useFranchises } from '../hooks/useFranchises'
@@ -41,6 +43,7 @@ function Results(){
     const myTeam=role==='team'&&data ? data.teams.find(t=>String(t._id)===String(me.id)) : null
     const myGlow=myTeam ? teamGlow(myTeam,byCode) : undefined
 
+    if(!data&&!error) return <PageSkeleton kind="sheets" />
     if(!data){
         return (
             <div className="min-h-screen bg-night px-4 pt-[18px] font-text text-fg sm:px-5">
@@ -65,11 +68,12 @@ function Results(){
 
     return (
         <Aura variant="page" glow={myGlow} className="min-h-screen bg-night font-text text-[15px] text-fg antialiased">
-            <div className="mx-auto max-w-[1240px] px-4 pt-[18px] pb-12 sm:px-5">
+            <div className="bz-rise mx-auto max-w-[1240px] px-4 pt-[18px] pb-12 sm:px-5">
                 <RoomHeader room={room}>
                     {room.status==='live' && <Button as={Link} to={roomHome(roomId,role)} kind="primary" size="sm" arrow>Back to the auction</Button>}
                     <Button as={Link} to={`/rooms/${roomId}/history`} kind="secondary" size="sm">Past auctions</Button>
                 </RoomHeader>
+                <BackLink to={roomHome(roomId,role)} className="-mt-3">{role==='host' ? 'Host screen' : 'Auction room'}</BackLink>
 
                 <div className="mb-[22px] flex flex-wrap items-end justify-between gap-[18px]">
                     <div>

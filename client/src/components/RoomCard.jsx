@@ -34,7 +34,7 @@ function RoomCard({ entry, franchisesByCode, wide=false, onCopyCode }) {
     return (
         <article
             className={`relative isolate grid min-w-0 content-start gap-[18px] overflow-hidden rounded-[22px] border bg-night-2 p-5
-                transition-[transform,border-color] duration-200 ease-bidzy hover:-translate-y-[3px]
+                bz-card bz-card-team
                 ${room.status==='live' ? 'border-[color-mix(in_oklab,var(--team-p)_55%,transparent)]' : 'border-line hover:border-white/15'}
                 ${room.status==='ended' ? 'bz-room-ended opacity-80' : ''}
                 ${wide ? 'col-span-full md:grid-cols-[1.3fr_1fr] md:items-end' : ''}`}

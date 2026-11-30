@@ -73,9 +73,12 @@ function Popup({ open, onClose, title, children, actions, glow, wide=false }) {
                         <Aura glow={glow} variant="sheet" className="h-full" />
                     </div>
                 )}
-                <h2 id={titleId} className="font-num text-[30px] leading-none font-extrabold uppercase">{title}</h2>
+                <h2 id={titleId} className="pr-11 font-num text-[30px] leading-none font-extrabold uppercase">{title}</h2>
                 <div className="mt-2 mb-5 text-fg-2">{children}</div>
                 {actions && <div className="flex flex-wrap justify-end gap-2.5">{actions}</div>}
+                {/* a visible way out (last in the code, so a form's first field still gets focus first): phones have no Escape key, and tapping outside isn't obvious */}
+                <button type="button" onClick={onClose} aria-label="Close"
+                    className="absolute top-4 right-4 grid size-9 cursor-pointer place-items-center rounded-full border-0 bg-white/[.07] text-xl leading-none text-fg-2 transition-colors hover:bg-white/[.14] hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg active:scale-95">×</button>
             </div>
         </div>,
         document.body

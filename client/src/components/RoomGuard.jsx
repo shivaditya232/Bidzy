@@ -1,9 +1,13 @@
 import { useEffect, useState, Fragment } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useRoomId } from '../api/room'
 import { getRoom, roomHome } from '../api/rooms'
 import { isLoggedIn, logout } from '../api/auth'
 import { RoomContext } from './roomContext'
+import PageSkeleton from './ui/PageSkeleton'
+
+// the loading outline that matches the page being opened
+const skeletonFor=(path)=>/\/board$/.test(path) ? 'board' : /\/host$/.test(path) ? 'host' : /\/results$/.test(path) ? 'sheets' : 'cards'
 
 // Where to send people who open a room they aren't in (or one that doesn't exist)
 const NO_ROOM_PATH='/lobby'
@@ -14,6 +18,7 @@ const NO_ROOM_PATH='/lobby'
 function RoomGuard({ children, allowedRole }) {
     const roomId=useRoomId()
     const [state,setState]=useState({ roomId:null })
+    const { pathname }=useLocation()
 
     useEffect(()=>{
         if(!isLoggedIn()) return
@@ -25,7 +30,7 @@ function RoomGuard({ children, allowedRole }) {
     },[roomId])
 
     if(!isLoggedIn()) return <Navigate to="/login" replace />
-    if(state.roomId!==roomId) return null // still loading this room
+    if(state.roomId!==roomId) return <PageSkeleton kind={skeletonFor(pathname)} /> // still loading this room
 
     if(state.error===401){
         logout()

@@ -3,7 +3,12 @@ import { Link } from 'react-router-dom'
 import Aura from '../components/ui/Aura'
 import Button from '../components/ui/Button'
 import Paddle from '../components/ui/Paddle'
+import RollingNumber from '../components/ui/RollingNumber'
+import BackLink from '../components/ui/BackLink'
+import BidBar from '../components/board/BidBar'
+import XiStrip from '../components/board/XiStrip'
 import Toast from '../components/ui/Toast'
+import PageSkeleton from '../components/ui/PageSkeleton'
 import LotCard from '../components/board/LotCard'
 import XiPanel from '../components/board/XiPanel'
 import TeamTag from '../components/board/TeamTag'
@@ -43,6 +48,8 @@ function AuctionBoard(){
     const saveSeq=useRef(0)
     const leaderRef=useRef('')    // who led before this bid (for the "you're outbid" sound)
     const lastTick=useRef(null)   // {endsAt, second} of the last clock tick
+    const paddleRef=useRef(null)
+    const [paddleOff,setPaddleOff]=useState(false) // the big paddle is scrolled out of view (phones show the bid bar)
     const homeCountry=room.settings?.rules?.homeCountry||'India'
 
     const showToast=useCallback((message,tone='bad')=>{
@@ -157,6 +164,17 @@ function AuctionBoard(){
         return ()=>{ clearInterval(tick); clearTimeout(toastTimer.current); clearTimeout(saveTimer.current) }
     },[])
 
+    // watch the big paddle: when it leaves the screen, the phone bid bar slides up
+    const hasData=Boolean(data)
+    useEffect(()=>{
+        // the paddle disc itself, not its panel: half a disc peeking at the bottom edge is hard to tap
+        const el=paddleRef.current?.querySelector('.bz-paddle')||paddleRef.current
+        if(!el||typeof IntersectionObserver==='undefined') return
+        const watch=new IntersectionObserver(([entry])=>setPaddleOff(entry.intersectionRatio<.8),{threshold:[0,.8,1]})
+        watch.observe(el)
+        return ()=>watch.disconnect()
+    },[hasData])
+
     // the clock ticks out loud in the last 3 seconds (a new bid restarts the count)
     const endsAt=data?.session?.status==='live' ? data.session.timerEndsAt : null
     useEffect(()=>{
@@ -177,7 +195,7 @@ function AuctionBoard(){
     const squad=useMemo(()=>(players||[]).filter(p=>p.status==='sold'&&idOf(p.soldTo)===String(me.id)),[players,me.id])
 
     if(!data){
-        return <div className="min-h-screen bg-night" aria-busy="true" />
+        return <PageSkeleton kind="board" />
     }
 
     const { session, teams, mine, lineup }=data
@@ -224,14 +242,14 @@ function AuctionBoard(){
         hintText=`Tap your paddle. You'd have ${formatMoney(mine.purseRemaining-amount)} left${stillNeed>0 ? ` for ${stillNeed} more players` : ''}.`
     }
 
-    const pill='grid rounded-xl border border-line bg-night/55 px-3 pt-1.5 pb-[5px]'
+    const pill='grid rounded-xl border border-line bg-night/55 px-3 pt-1.5 pb-[5px] max-[620px]:px-2.5'
     const pillLabel='text-[10px] font-bold tracking-[.14em] text-fg-3 uppercase'
     const pillValue='font-num text-xl leading-[1.05] font-extrabold tabular-nums'
 
     return (
         <Aura variant="page" glow={myGlow} accent={leader ? teamGlow(leader,byCode).p : undefined}
             className="min-h-screen bg-night font-text text-[15px] text-fg antialiased" style={teamStyle(myGlow)}>
-            <div className="mx-auto max-w-[1240px] px-4 pt-[18px] pb-10 sm:px-5">
+            <div className="bz-rise mx-auto max-w-[1240px] px-4 pt-[18px] pb-10 max-[620px]:pb-28 sm:px-5">
                 <header className="mb-5 flex flex-wrap items-center justify-between gap-3.5">
                     <div className="flex min-w-0 items-center gap-3.5">
                         <Link to="/lobby" className="font-num text-[22px] font-black tracking-[.06em] text-fg no-underline">BIDZY</Link>
@@ -242,14 +260,15 @@ function AuctionBoard(){
                         )}
                         <span className="truncate font-semibold text-fg-2">{room.name}</span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                        <div className={pill}><small className={pillLabel}>You</small><span className="pt-0.5"><TeamTag team={myTeam} franchisesByCode={byCode} /></span></div>
-                        <div className={pill}><small className={pillLabel}>Purse left</small><b className={pillValue}>{formatMoney(mine.purseRemaining)}</b></div>
-                        <div className={pill}><small className={pillLabel}>Squad</small><b className={pillValue}>{mine.squadSize} / {rules.squadMax}</b></div>
-                        <div className={pill}><small className={pillLabel}>Overseas</small><b className={pillValue}>{mine.overseasCount} / {rules.overseasMax}</b></div>
-                        <SoundToggle />
+                    <div className="flex flex-wrap gap-1.5 max-[620px]:w-full max-[620px]:flex-nowrap max-[620px]:justify-between">
+                        <div className={`${pill} max-[620px]:hidden`}><small className={pillLabel}>You</small><span className="pt-0.5"><TeamTag team={myTeam} franchisesByCode={byCode} /></span></div>
+                        <div className={pill}><small className={pillLabel}>Purse left</small><b className={pillValue}><RollingNumber value={formatMoney(mine.purseRemaining)} /></b></div>
+                        <div className={pill}><small className={pillLabel}>Squad</small><b className={pillValue}><RollingNumber value={`${mine.squadSize} / ${rules.squadMax}`} /></b></div>
+                        <div className={pill}><small className={pillLabel}>Overseas</small><b className={pillValue}><RollingNumber value={`${mine.overseasCount} / ${rules.overseasMax}`} /></b></div>
+                        <SoundToggle className="max-[620px]:px-2.5" />
                     </div>
                 </header>
+                <BackLink to="/lobby" className="-mt-2">Lobby</BackLink>
 
                 <div className="grid items-start gap-5 min-[921px]:grid-cols-[290px_minmax(0,1fr)]">
                     <aside className="hidden rounded-[22px] border border-line bg-night-2/80 p-4 backdrop-blur-md min-[921px]:block">
@@ -274,7 +293,7 @@ function AuctionBoard(){
                                 </div>
                             )}
 
-                        <section aria-label="Your paddle"
+                        <section ref={paddleRef} aria-label="Your paddle"
                             className="mt-[18px] grid items-center gap-[18px] rounded-[22px] border border-line bg-night-2/70 px-[18px] py-4 max-[620px]:justify-items-center max-[620px]:text-center min-[621px]:grid-cols-[minmax(0,1fr)_auto]">
                             <div className="grid gap-1">
                                 <b className="font-num text-[26px] leading-none font-black uppercase">{hintTitle}</b>
@@ -292,8 +311,8 @@ function AuctionBoard(){
                             />
                         </section>
 
-                        <div className="mt-[18px] flex flex-wrap gap-2.5">
-                            <Button kind="secondary" size="sm" className="min-[921px]:hidden" onClick={openXi}>Arrange your XI</Button>
+                        <XiStrip lineup={lineup} playersById={playersById} landedId={landedId} onArrange={openXi} className="mt-[18px] min-[921px]:hidden" />
+                        <div className="mt-[18px] flex flex-wrap gap-2.5 max-[620px]:grid max-[620px]:grid-cols-2">
                             <Button kind="secondary" size="sm" onClick={()=>setPopup('upcoming')}>Upcoming players <span className="text-fg-3">({upcoming.length})</span></Button>
                             <Button kind="secondary" size="sm" onClick={()=>setPopup('teams')}>Other teams' players</Button>
                         </div>
@@ -307,6 +326,11 @@ function AuctionBoard(){
                 <XiBuilder lineup={lineup} squad={squad} homeCountry={homeCountry} glow={myGlow}
                     saveState={saveState} onChange={changeLineup} onClose={closePopup} />
             )}
+            <BidBar show={paddleOff&&Boolean(live)&&!hammer} glow={myGlow}
+                code={myTeam.franchise||myTeam.teamName?.slice(0,3).toUpperCase()}
+                amount={formatMoney(iLead ? session.currentPrice : amount||player?.basePrice)}
+                leading={iLead} disabled={!canBid} onBid={handleBid}
+                progress={live ? msLeft/timerMs : 0} seconds={live ? Math.ceil(msLeft/1000) : undefined} />
             {toast && <Toast message={toast.message} tone={toast.tone} />}
             <div className="sr-only" aria-live="assertive">{announce}</div>
         </Aura>

@@ -19,7 +19,7 @@ test('board: stats shown depend on the role',()=>{
     assert.deepStrictEqual(statsFor({role:'Batsman',stats}).map(s=>s[0]),['Matches','Runs','Average','Strike rate'])
     assert.deepStrictEqual(statsFor({role:'Bowler',stats}).map(s=>s[1]),[10,12,7.5,300])
     assert.deepStrictEqual(statsFor({role:'Allrounder',stats}).map(s=>s[0]),['Matches','Runs','Wickets','Strike rate'])
-    assert.deepStrictEqual(statsFor({role:'Wicketkeeper'}).map(s=>s[1]),[0,0,0,0])
+    assert.deepStrictEqual(statsFor({role:'Wicketkeeper'}).map(s=>s[1]),[0,0,'–','–'])
 })
 
 test('board: overseas, initials, ids',()=>{

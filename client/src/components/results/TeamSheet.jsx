@@ -13,7 +13,7 @@ const flipButton='cursor-pointer justify-self-start rounded border-0 bg-transpar
 function TeamSheet({ team, glow, squad, spent, left, me=false, xi, flipped=false, onFlip, homeCountry, franchisesByCode }) {
     const face=(back)=>(
         <div
-            className={`bz-sheet-face ${back ? 'bz-sheet-back' : ''} relative isolate grid min-w-0 content-start gap-3 overflow-hidden rounded-[22px] border bg-night-2 p-4`}
+            className={`bz-sheet-face ${back ? 'bz-sheet-back' : 'bz-sheet-front'} relative isolate grid min-w-0 content-start gap-3 overflow-hidden rounded-[22px] border bg-night-2 p-4`}
             style={{borderColor:me ? `color-mix(in oklab,${glow.p} 60%,transparent)` : 'var(--color-line)'}}
             aria-hidden={back ? !flipped : flipped}
             inert={(back ? !flipped : flipped) || undefined}

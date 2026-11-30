@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import Aura from '../components/ui/Aura'
 import Button from '../components/ui/Button'
 import Toast from '../components/ui/Toast'
+import BackLink from '../components/ui/BackLink'
+import PageSkeleton from '../components/ui/PageSkeleton'
 import LotCard from '../components/board/LotCard'
 import PlayerAvatar from '../components/board/PlayerAvatar'
 import TeamTag from '../components/board/TeamTag'
@@ -144,7 +146,7 @@ function HostDashboard(){
     const teamsById=useMemo(()=>Object.fromEntries((data?.teams||[]).map(t=>[String(t._id),t])),[data?.teams])
 
     if(!data){
-        return <div className="min-h-screen bg-night" aria-busy="true" />
+        return <PageSkeleton kind="host" />
     }
 
     const { session, players, teams, sets }=data
@@ -173,7 +175,7 @@ function HostDashboard(){
     return (
         <Aura variant="page" accent={phase==='live'&&leader ? teamGlow(leader,byCode).p : undefined}
             className="min-h-screen bg-night font-text text-[15px] text-fg antialiased">
-            <div className="mx-auto max-w-[1240px] px-4 pt-[18px] pb-12 sm:px-5">
+            <div className="bz-rise mx-auto max-w-[1240px] px-4 pt-[18px] pb-12 sm:px-5">
                 <header className="mb-6 flex flex-wrap items-center justify-between gap-3.5">
                     <div className="flex min-w-0 items-center gap-3.5">
                         <Link to="/lobby" className="font-num text-[22px] font-black tracking-[.06em] text-fg no-underline">BIDZY</Link>
@@ -186,6 +188,7 @@ function HostDashboard(){
                         <span className="text-sm text-fg-2">You run this auction</span>
                     </div>
                 </header>
+                <BackLink to="/lobby" className="-mt-3">Lobby</BackLink>
 
                 {phase==='setup' && renderSetup()}
                 {phase==='live' && renderLive()}
@@ -284,7 +287,7 @@ function HostDashboard(){
                                         : (
                                             <ul className="m-0 grid list-none gap-1.5 p-0">
                                                 {inSet.map((p,k)=>(
-                                                    <li key={p._id} style={{'--k':Math.min(k,12)}} className="bz-land grid grid-cols-[40px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-xl bg-white/[.03] px-2 py-[7px]">
+                                                    <li key={p._id} style={{'--k':Math.min(k,12)}} className="bz-land grid grid-cols-[40px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-xl bg-white/[.03] px-2 py-[7px] transition-colors duration-200 hover:bg-white/[.06]">
                                                         <PlayerAvatar player={p} className="size-10" />
                                                         <span className="min-w-0">
                                                             <b className="block truncate font-semibold">
@@ -448,7 +451,7 @@ function HostDashboard(){
                     <ul className="m-0 flex list-none flex-wrap gap-4 p-0 text-sm text-fg-2">
                         <li><span aria-hidden="true" className="font-bold text-sold">✓ </span>Every XI is now visible to all teams</li>
                     </ul>
-                    <div className="flex flex-wrap gap-2.5">
+                    <div className="flex flex-wrap gap-2.5 max-[620px]:grid max-[620px]:w-full">
                         <Button kind="secondary" onClick={()=>setPopup({kind:'reset'})}>Start a new round</Button>
                         <Button kind="primary" arrow as={Link} to={`/rooms/${roomId}/results`}>See results</Button>
                     </div>
