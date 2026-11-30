@@ -60,6 +60,12 @@ test('security headers on every reply, and no x-powered-by',async()=>{
     assert.strictEqual(res.headers.get('x-powered-by'),null);
 });
 
+test('health check: 200 with the database state, outside the rate-limited /api',async()=>{
+    const res=await call('GET','/health');
+    assert.strictEqual(res.status,200);
+    assert.deepStrictEqual(res.body,{ok:true,db:'connected'});
+});
+
 test('CORS: the allowed site gets the header, any other site does not',async()=>{
     const ok=await call('GET','/',{headers:{Origin:'https://bidzy.example'}});
     assert.strictEqual(ok.headers.get('access-control-allow-origin'),'https://bidzy.example');

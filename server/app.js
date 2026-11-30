@@ -1,4 +1,5 @@
 const express=require('express');
+const mongoose=require('mongoose');
 const cors=require('cors');
 const authRoutes=require('./routes/authRoutes');
 const userRoutes=require('./routes/userRoutes');
@@ -31,6 +32,12 @@ const createApp=()=>{
     app.use('/api/rooms',roomRoutes);
     app.get('/',(req,res)=>{
         res.send("Bidzy API is running");
+    });
+    //for Render's health check (and the client's wake-up ping): 200 once the database is connected.
+    //outside /api, so the rate limit never blocks it
+    app.get('/health',(req,res)=>{
+        const db=mongoose.connection.readyState===1 ? 'connected' : 'not connected';
+        res.status(db==='connected' ? 200 : 503).json({ok:db==='connected',db});
     });
 
     app.use(notFound);

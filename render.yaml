@@ -1,0 +1,30 @@
+# Render Blueprint for the Bidzy API (Render dashboard -> New -> Blueprint -> pick this repo).
+# The client is deployed separately on Vercel (see README).
+services:
+  - type: web
+    name: bidzy-api
+    runtime: node
+    plan: free
+    # closest Render region to India; pick your Atlas cluster's region if it differs
+    region: singapore
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Render sits behind a proxy: needed so rate limits see each visitor's own IP
+      - key: TRUST_PROXY
+        value: "1"
+      # Render makes a long random secret for signing logins; nobody has to type or see it
+      - key: JWT_SECRET
+        generateValue: true
+      # asked for when the Blueprint is created (secrets never go in the repo)
+      - key: MONGO_URI
+        sync: false
+      # the Vercel address, e.g. https://bidzy.vercel.app (comma separated if more than one)
+      - key: CLIENT_ORIGIN
+        sync: false

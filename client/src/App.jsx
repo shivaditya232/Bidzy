@@ -10,12 +10,15 @@ import Results from './pages/Results'
 import PastAuctions from './pages/PastAuctions'
 import AuctionRoundDetail from './pages/AuctionRoundDetail'
 import RoomGuard from './components/RoomGuard'
+import WakeNotice from './components/ui/WakeNotice'
 
 // dev-only page with every Bidzy building block. in a production build this import is removed entirely.
 const Styleguide=import.meta.env.DEV ? lazy(()=>import('./pages/Styleguide')) : null
 
 function App() {
   return (
+    <>
+    <WakeNotice />
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<Login />} />
@@ -45,6 +48,7 @@ function App() {
       <Route path="*" element={<Navigate to="/login" replace />} />
 
     </Routes>
+    </>
   )
 }
 

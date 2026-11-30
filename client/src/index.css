@@ -16,9 +16,8 @@
   These also become Tailwind classes: bg-night, bg-platter, text-fg-2, border-line, font-num, ...
 */
 @theme {
-  /* old look, kept until the redesigned pages replace the old ones */
-  --font-sans: "Manrope", ui-sans-serif, sans-serif;
-  --font-display: "Sora", ui-sans-serif, sans-serif;
+  /* the page's default font (anything without font-text / font-num) */
+  --font-sans: "Instrument Sans", "Inter", "Segoe UI", system-ui, sans-serif;
 
   /* fonts */
   --font-num: "Big Shoulders Display", "Arial Narrow", "Roboto Condensed", sans-serif;
@@ -457,3 +456,30 @@ body {
 }
 .bz-bidbar-secs.bz-hurry { background: var(--color-alert); }
 @media (prefers-reduced-motion: reduce) { .bz-bidbar, .bz-bidbar-clock { transition: none; } }
+
+/* ---------- "Waking up the server" (components/ui/WakeNotice) ----------
+   drops in at the top while a request has been running a few seconds (free hosting sleeps when idle) */
+.bz-wake {
+  position: fixed; z-index: 60; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px));
+  width: min(440px, calc(100vw - 24px));
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 16px 11px 14px; border-radius: 16px; overflow: hidden;
+  background: rgb(13 17 23 / .94); border: 1px solid rgb(255 241 207 / .22);
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / .9), 0 0 28px -10px rgb(255 241 207 / .35);
+  color: var(--color-fg); font-family: var(--font-text);
+  transform: translate(-50%, calc(-100% - 24px)); transition: transform .45s var(--ease-bidzy);
+  pointer-events: none;
+}
+.bz-wake.is-on { transform: translate(-50%, 0); }
+/* a floodlight sweeping along the bottom edge while it waits */
+.bz-wake::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: linear-gradient(90deg in oklab, transparent, var(--color-floodlight), transparent);
+  transform: translateX(-100%); animation: bz-sweep 1.4s var(--ease-bidzy) infinite;
+}
+.bz-wake-dot {
+  flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--color-floodlight);
+  box-shadow: 0 0 0 0 rgb(255 241 207 / .6); animation: bz-wake-pulse 1.4s ease-out infinite;
+}
+@keyframes bz-wake-pulse { 70% { box-shadow: 0 0 0 9px rgb(255 241 207 / 0); } 100% { box-shadow: 0 0 0 0 rgb(255 241 207 / 0); } }
+@media (prefers-reduced-motion: reduce) { .bz-wake { transition: none; } .bz-wake::after, .bz-wake-dot { animation: none; } }
