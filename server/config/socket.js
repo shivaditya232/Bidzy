@@ -3,6 +3,8 @@ const mongoose=require('mongoose');
 const User=require('../models/User');
 const Membership=require('../models/Membership');
 
+const {checkOrigin}=require('./origins');
+
 let io;
 
 //runs once per connection, before 'connection' fires. no valid token -> the socket is refused.
@@ -61,8 +63,9 @@ const handleJoinRoom=(socket)=>async (roomId,ack)=>{
 module.exports={
     init:(server)=>{
         const {Server}=require('socket.io');
+        //same allowed websites as the REST API (config/origins.js)
         io=new Server(server,{
-            cors:{origin:'*'}
+            cors:{origin:checkOrigin}
         });
         io.use(authenticateSocket);
         io.on('connection',(socket)=>{

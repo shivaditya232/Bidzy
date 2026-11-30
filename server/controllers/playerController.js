@@ -2,6 +2,12 @@ const Player=require('../models/Player');
 const Set=require('../models/Set');
 const {checkImage,cleanCredit}=require('../utils/playerImage');
 
+//the only fields a host may send for a player. status, soldTo, soldPrice, order and room are the
+//auction's business: copying the whole body would let a request mark a player "sold" to anyone.
+const PLAYER_FIELDS=['name','role','country','basePrice','stats','set','image'];
+const pickPlayer=(body={})=>Object.fromEntries(PLAYER_FIELDS.filter(f=>body[f]!==undefined).map(f=>[f,body[f]]));
+const MAX_BULK=500;
+
 //order is per room: each room's players are numbered 1,2,3...
 const getNextOrderStart=async (roomId)=>{
     const lastPlayer=await Player.findOne({room:roomId}).sort({order:-1});
@@ -43,7 +49,7 @@ const createPlayer=async (req,res)=>{
             return res.status(400).json({message:'No existing set'});
         }
         const startOrder=await getNextOrderStart(req.room._id);
-        const player=await Player.create({...req.body,imageCredit:cleanCredit(req.body.imageCredit),order:startOrder,room:req.room._id});
+        const player=await Player.create({...pickPlayer(req.body),imageCredit:cleanCredit(req.body.imageCredit),order:startOrder,room:req.room._id});
         res.status(201).json({message:'Player created succesfully',player});
     }
     catch(error){
@@ -54,7 +60,10 @@ const createPlayer=async (req,res)=>{
 
 const updatePlayer=async (req,res)=>{
     try{
-        const {room,imageCredit,...updates}=req.body;
+        const {imageCredit}=req.body;
+        const updates=pickPlayer(req.body);
+        //the host saved this player's role: it's no longer a guess
+        if(updates.role!==undefined) updates.roleGuessed=false;
         const imageProblem=checkImage(updates.image);
         if(imageProblem){
             return res.status(400).json({message:imageProblem});
@@ -93,6 +102,9 @@ const updatePlayer=async (req,res)=>{
 const bulkCreatePlayers=async (req,res)=>{
     try{
         const players=req.body.players;
+        if(!Array.isArray(players)||players.length===0||players.length>MAX_BULK){
+            return res.status(400).json({message:`Send between 1 and ${MAX_BULK} players`});
+        }
 
         for (const player of players) {
       const setExists = await Set.findOne({_id:player.set,room:req.room._id});
@@ -108,7 +120,7 @@ const bulkCreatePlayers=async (req,res)=>{
         const startOrder=await getNextOrderStart(req.room._id);
 
         const withOrder=players.map((player,index)=>{
-            return {...player,imageCredit:cleanCredit(player.imageCredit),order:startOrder+index,room:req.room._id};
+            return {...pickPlayer(player),imageCredit:cleanCredit(player.imageCredit),order:startOrder+index,room:req.room._id};
         })
 
         const created=await Player.insertMany(withOrder);

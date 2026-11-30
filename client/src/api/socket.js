@@ -1,8 +1,9 @@
 import {io} from "socket.io-client"
+import { API_URL } from './config'
 
 // don't connect on import: we need a token first.
 // auth is a function so it reads the CURRENT token every time it (re)connects.
-const socket=io("http://localhost:5050",{
+const socket=io(API_URL,{
     autoConnect:false,
     auth:(cb)=>cb({token:localStorage.getItem('token')})
 })

@@ -3,6 +3,10 @@ const router=express.Router();
 const {getPlayers,createPlayer,updatePlayer,bulkCreatePlayers,deletePlayer}=require('../controllers/playerController');
 const {getPack,loadPack}=require('../controllers/packController');
 const {requireHost}=require('../middleware/roomMiddleware');
+const {checkObjectId}=require('../middleware/security');
+
+//a malformed :id is a clean 400 before any query runs
+router.param('id',checkObjectId('Player'));
 
 //mounted at /api/rooms/:roomId/players. protect + loadRoomMember already ran, so req.room and req.member exist.
 router.get('/',getPlayers);

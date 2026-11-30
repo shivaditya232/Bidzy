@@ -1,5 +1,9 @@
+const mongoose=require('mongoose');
 const Set=require('../models/Set');
 const Player=require('../models/Player');
+
+//a set name: a non-empty string, at most 40 characters. anything else (an object, a number) gets null
+const cleanSetName=(name)=>typeof name==='string'&&name.trim()&&name.trim().length<=40 ? name.trim() : null;
 
 const  getNextSequence=async (roomId)=>{
     const LastSet=await Set.findOne({room:roomId}).sort({sequence:-1});
@@ -13,7 +17,10 @@ const  getNextSequence=async (roomId)=>{
 
 const createSet=async (req,res)=>{
     try{
-        const {name}=req.body;
+        const name=cleanSetName(req.body.name);
+        if(!name){
+            return res.status(400).json({message:'Give the set a name (up to 40 characters)'});
+        }
         const existing=await Set.findOne({name,room:req.room._id});
         if(existing){
             return res.status(400).json({message:'Already a set with this name exists'});
@@ -45,6 +52,9 @@ const getSets=async (req,res)=>{
 const reorderSets=async (req,res)=>{
     try{
         const {orderedSetIds}=req.body;
+        if(!Array.isArray(orderedSetIds)||orderedSetIds.some(id=>!mongoose.isValidObjectId(id))){
+            return res.status(400).json({message:'Send the set ids in their new order'});
+        }
 
         //room in the filter: ids from another room just don't match
         const updates=orderedSetIds.map((id,index)=>{
@@ -63,7 +73,10 @@ const reorderSets=async (req,res)=>{
 
 const updateSet=async (req,res)=>{
     try{
-        const {name}=req.body;
+        const name=cleanSetName(req.body.name);
+        if(!name){
+            return res.status(400).json({message:'Give the set a name (up to 40 characters)'});
+        }
         const updatedSet=await Set.findOneAndUpdate({_id:req.params.id,room:req.room._id},{name},{
             new:true,
             runValidators:true

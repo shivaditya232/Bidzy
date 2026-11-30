@@ -1,7 +1,8 @@
 import axios from 'axios'
+import { API_URL } from './config'
 
 const api=axios.create({
-    baseURL:'http://localhost:5050/api'
+    baseURL:`${API_URL}/api`
 });
 api.interceptors.request.use((config)=>{
     const token = localStorage.getItem('token');
