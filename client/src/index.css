@@ -371,6 +371,8 @@ body {
    so a short front doesn't sit on top of a tall empty gap the size of the XI */
 .bz-sheet-face { align-self: start; }
 .bz-sheet:not(.bz-flipped) .bz-sheet-back, .bz-sheet.bz-flipped .bz-sheet-front { position: absolute; top: 0; left: 0; right: 0; }
+/* and it's truly hidden once the flip ends, so a browser that draws the back of a card can't show a mirrored XI */
+.bz-sheet:not(.bz-flipped) .bz-sheet-back, .bz-sheet.bz-flipped .bz-sheet-front { visibility: hidden; transition: visibility 0s .8s; }
 .bz-sheet-inner { position: relative; }
 
 /* ---------- the Sound pill (components/ui/SoundToggle) ---------- */

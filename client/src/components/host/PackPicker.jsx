@@ -119,7 +119,7 @@ function PackPicker({ roomId, sets, players, franchises, onDealt, onError }) {
                 </div>
                 <Button kind="primary" arrow onClick={deal} disabled={!pack||summary.count===0||dealing} aria-busy={dealing}
                     className="px-[26px]! pt-5! pb-[15px]! text-2xl!">
-                    {dealing ? 'Dealing…' : summary.count ? `Deal ${summary.count} players in` : 'Pick a set'}
+                    {dealing ? 'Dealing…' : summary.count ? `Deal ${summary.count} ${summary.count===1 ? 'player' : 'players'} in` : 'Pick a set'}
                 </Button>
             </div>
             {pack && <p className="m-0 text-xs text-fg-3">Squads, roles and numbers from Wikipedia ({pack.license.split(' (')[0]}). Stats are T20 career numbers, not IPL-only. Photos from Wikimedia Commons, each with its photographer's credit.</p>}

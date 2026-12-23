@@ -200,7 +200,7 @@ function HostDashboard(){
     const dealt=useCallback((result)=>{
         setPopup(null)
         const more=result.skipped ? ` · ${result.skipped} already in` : ''
-        reload(result.added ? `${result.added} players dealt in${more}` : `Nobody new to add${more}`)
+        reload(result.added ? `${result.added} ${result.added===1 ? 'player' : 'players'} dealt in${more}` : `Nobody new to add${more}`)
     },[reload])
     const packError=useCallback((message)=>showToast(message,'bad'),[showToast])
 
@@ -344,7 +344,7 @@ function HostDashboard(){
                     </div>
                     ) : (
                     <div className={panel}>
-                        <h2 className={panelTitle}>Players <small className={panelNote}>{players.length} {players.length===1 ? 'player' : 'players'} · {sets.length} sets</small></h2>
+                        <h2 className={panelTitle}>Players <small className={panelNote}>{players.length} {players.length===1 ? 'player' : 'players'} · {sets.length} {sets.length===1 ? 'set' : 'sets'}</small></h2>
                         <div className="flex flex-wrap gap-2.5">
                             <Button kind="primary" size="sm" onClick={()=>setPopup({kind:'player'})} disabled={sets.length===0}>Add a player <span aria-hidden="true">+</span></Button>
                             <Button kind="secondary" size="sm" onClick={()=>setPopup({kind:'sets'})}>Order of sets</Button>
