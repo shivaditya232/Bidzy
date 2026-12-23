@@ -10,11 +10,14 @@ const loadRoomMember=async (req,res,next)=>{
         if(!mongoose.isValidObjectId(roomId)){
             return res.status(404).json({message:'Room not found'});
         }
-        const room=await Room.findById(roomId);
+        //both at once: this runs before every request in a room, so one wait instead of two
+        const [room,member]=await Promise.all([
+            Room.findById(roomId),
+            Membership.findOne({room:roomId,user:req.user.id})
+        ]);
         if(!room){
             return res.status(404).json({message:'Room not found'});
         }
-        const member=await Membership.findOne({room:room._id,user:req.user.id});
         if(!member){
             return res.status(403).json({message:"You're not a member of this room"});
         }

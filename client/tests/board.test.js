@@ -1,7 +1,7 @@
 // Unit tests for the auction board helpers. Run with: npm test (in client/)
 import {test} from 'node:test'
 import assert from 'node:assert'
-import {bidStep,nextBid,statsFor,isOverseas,initials,idOf,xiSlots,placeInFirstOpen,upcomingPlayers,boughtByTeam} from '../src/utils/board.js'
+import {bidStep,nextBid,statsFor,isOverseas,initials,idOf,withBid,xiSlots,placeInFirstOpen,upcomingPlayers,boughtByTeam} from '../src/utils/board.js'
 
 const BANDS=[{upTo:100,step:5},{upTo:200,step:10},{upTo:500,step:20},{upTo:null,step:25}]
 
@@ -19,7 +19,7 @@ test('board: stats shown depend on the role',()=>{
     assert.deepStrictEqual(statsFor({role:'Batsman',stats}).map(s=>s[0]),['Matches','Runs','Average','Strike rate'])
     assert.deepStrictEqual(statsFor({role:'Bowler',stats}).map(s=>s[1]),[10,12,7.5,300])
     assert.deepStrictEqual(statsFor({role:'Allrounder',stats}).map(s=>s[0]),['Matches','Runs','Wickets','Strike rate'])
-    assert.deepStrictEqual(statsFor({role:'Wicketkeeper'}).map(s=>s[1]),[0,0,'–','–'])
+    assert.deepStrictEqual(statsFor({role:'Wicketkeeper'}),[['Matches',0],['Runs',0]],'rates we do not know are left out')
 })
 
 test('board: overseas, initials, ids',()=>{
@@ -68,4 +68,17 @@ test('board: upcoming players and who bought whom',()=>{
     const byTeam=boughtByTeam(players)
     assert.deepStrictEqual(Object.keys(byTeam).sort(),['t1','t2'])
     assert.strictEqual(byTeam.t1[0]._id,'a')
+})
+
+test('withBid: a slow reload never hides a newer bid, an old round never leaks into a new one',()=>{
+    const session={_id:'s1',status:'live',currentPlayer:{_id:'p1',name:'Fresh'},currentPrice:55,highestBidder:{_id:'t1'},timerEndsAt:'2026-01-01T10:00:20Z'}
+    const bid={currentPlayer:'p1',currentPrice:60,highestBidder:'t2',timerEndsAt:'2026-01-01T10:00:25Z'}
+    const merged=withBid(session,bid)
+    assert.deepStrictEqual([merged.currentPrice,merged.highestBidder,merged.timerEndsAt,merged.currentPlayer.name],[60,'t2',bid.timerEndsAt,'Fresh'])
+    assert.strictEqual(withBid(session,{...bid,currentPrice:55}),session,'already has it')
+    assert.strictEqual(withBid(session,{...bid,currentPlayer:'p2'}),session,'another player')
+    assert.strictEqual(withBid(session,{...bid,timerEndsAt:'2026-01-01T09:00:00Z'}),session,'the last round')
+    assert.strictEqual(withBid({...session,status:'ended'},bid).status,'ended')
+    assert.strictEqual(withBid(null,bid),null)
+    assert.strictEqual(withBid(session,null),session)
 })

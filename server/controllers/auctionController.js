@@ -2,12 +2,17 @@ const mongoose=require('mongoose');
 const AuctionSession=require('../models/AuctionSession');
 const Player=require('../models/Player');
 const Room=require('../models/Room');
+const {notLoadingPack}=Room;
 const Membership=require('../models/Membership');
 const {emptyLineup}=Membership;
 const Bid=require('../models/Bid');
 const AuctionRound=require('../models/AuctionRound');
 const {emitToRoom}=require('../config/socket');
 const {getSquad,checkBid}=require('../utils/auctionRules');
+const {formatMoney}=require('../utils/money');
+
+//SOLD / UNSOLD stays on screen for about this long, so the next player's clock starts after it
+const HAMMER_GAP_MS=3000;
 
 //one session doc per room. if two requests create it at once, the unique index lets one win and the other re-reads.
 const getOrCreateSession=async (roomId)=>{
@@ -35,9 +40,18 @@ const startAuction=async (req,res)=>{
         }
 
         //claim the start: lobby -> live, only once. a double click (or two host tabs) can't start it twice.
-        const liveRoom=await Room.findOneAndUpdate({_id:room._id,status:'lobby'},{$set:{status:'live'}},{returnDocument:'after'});
+        //an auction needs 2 teams, and a player pack that has finished loading.
+        const liveRoom=await Room.findOneAndUpdate(
+            {_id:room._id,status:'lobby',teamCount:{$gte:2},...notLoadingPack()},
+            {$set:{status:'live'}},
+            {returnDocument:'after'}
+        );
         if(!liveRoom){
-            const message=room.status==='ended' ? 'Auction has ended. Start a new auction first' : 'Auction is already live';
+            const latest=await Room.findById(room._id);
+            let message='Auction is already live';
+            if(!latest) message='Room not found';
+            else if(latest.status==='ended') message='Auction has ended. Start a new auction first';
+            else if(latest.status==='lobby') message=latest.teamCount<2 ? 'You need at least 2 teams to start' : 'Players are still being loaded, try again in a moment';
             return res.status(400).json({message});
         }
         claimed=true;
@@ -57,7 +71,8 @@ const startAuction=async (req,res)=>{
             roomId:room._id,
             currentPlayer:firstPlayer,
             currentPrice:session.currentPrice,
-            timerEndsAt:session.timerEndsAt
+            timerEndsAt:session.timerEndsAt,
+            serverNow:Date.now()
         });
 
         res.status(200).json({message:'Auction started'});
@@ -86,6 +101,11 @@ const placeBid=async (req,res)=>{
     try{
         const room=req.room;
         const memberId=req.member._id;
+        //what the team saw when they tapped: which player, and the amount on their paddle
+        const {playerId,amount}=req.body||{};
+        if(typeof playerId!=='string'||!Number.isInteger(amount)){
+            return res.status(400).json({message:'Refresh the page and bid again'});
+        }
         const session=await AuctionSession.findOne({room:room._id});
         if(!session||session.status!=='live'){
             return res.status(400).json({message:"No active bidding"});
@@ -94,27 +114,33 @@ const placeBid=async (req,res)=>{
             return res.status(400).json({message:'The time is over'});
 
         }
+        //a late tap must never buy the next player
+        if(session.currentPlayer.toString()!==playerId){
+            return res.status(409).json({message:'Too late, the next player is up'});
+        }
 
         if(session.highestBidder && session.highestBidder.toString()===memberId.toString()){
             return res.status(400).json({message:"You're already the highest bidder"});
         }
         const newAmount=session.currentPrice+getBidIncrement(session.currentPrice,room.settings.increments);
-
-        //fresh read: the purse may have changed since the request started
-        const team=await Membership.findById(memberId);
-
-        if(newAmount>team.purseRemaining){
-            return res.status(400).json({message:"Insufficient purse to place the bid"});
+        //someone bid while this tap was on its way: never charge more than the team agreed to
+        if(newAmount!==amount){
+            return res.status(409).json({message:`Price moved to ${formatMoney(newAmount)}. Tap again to bid`});
         }
 
         //IPL rules: squad max, overseas max/min, purse reserve for the minimum squad.
         //safe to check before the compare-and-set: a team's squad and purse only change when a player
         //is sold (finalize), and a room auctions one player at a time.
         const rules=room.settings.rules;
-        const [player,squad]=await Promise.all([
+        //the purse is read fresh, and after the session: once the session shows this player, the last sale is already paid for.
+        const [team,player,squad]=await Promise.all([
+            Membership.findById(memberId),
             Player.findById(session.currentPlayer).select('country'),
             getSquad(room._id,memberId,rules)
         ]);
+        if(newAmount>team.purseRemaining){
+            return res.status(400).json({message:"Insufficient purse to place the bid"});
+        }
         const ruleProblem=checkBid({rules,squad,player,purseRemaining:team.purseRemaining,amount:newAmount});
         if(ruleProblem){
             return res.status(400).json({message:ruleProblem});
@@ -135,7 +161,8 @@ const placeBid=async (req,res)=>{
                 $set:{
                     currentPrice:newAmount,
                     highestBidder:memberId,
-                    timerEndsAt:new Date(now.getTime()+room.settings.timerSeconds*1000)
+                    //a bid never shortens the clock (it can, right after a new player comes up with the SOLD gap added)
+                    timerEndsAt:new Date(Math.max(session.timerEndsAt.getTime(),now.getTime()+room.settings.timerSeconds*1000))
                 }
             },
             {returnDocument:'after'}
@@ -152,10 +179,12 @@ const placeBid=async (req,res)=>{
 
         emitToRoom(room._id,'bid-placed',{
             roomId:room._id,
+            currentPlayer:updatedSession.currentPlayer,
             currentPrice:updatedSession.currentPrice,
             highestBidder:updatedSession.highestBidder,
             highestBidderName:team.teamName,
-            timerEndsAt:updatedSession.timerEndsAt
+            timerEndsAt:updatedSession.timerEndsAt,
+            serverNow:Date.now()
         });
 
         await Bid.create({
@@ -229,11 +258,12 @@ const finalizeAndAdvance=async(roomId)=>{
     //if the flip didn't match, an earlier run already did it. just load the player for the event data.
     const player=finishedPlayer||await Player.findById(session.currentPlayer);
     let winningTeamName=null;
-    if(player.status==='sold'){
+    if(player&&player.status==='sold'){
         const winningTeam=await Membership.findById(player.soldTo).select('teamName');
         winningTeamName=winningTeam ? winningTeam.teamName : null;
     }
-    const finishedData={
+    //no player: it was deleted at the very moment it came up. move on instead of getting stuck on it.
+    const finishedData=!player ? {id:session.currentPlayer,name:'Removed player',status:'unsold',soldPrice:null,soldTo:null,teamName:null} : {
         id:player._id,
         name:player.name,
         status:player.status,
@@ -263,7 +293,7 @@ const finalizeAndAdvance=async(roomId)=>{
             currentPlayer:upcomingPlayer._id,
             currentPrice:upcomingPlayer.basePrice,
             highestBidder:null,
-            timerEndsAt:new Date(Date.now()+room.settings.timerSeconds*1000)
+            timerEndsAt:new Date(Date.now()+HAMMER_GAP_MS+room.settings.timerSeconds*1000)
         }},
         {returnDocument:'after'}
     );
@@ -281,14 +311,37 @@ const finalizeAndAdvance=async(roomId)=>{
             basePrice:upcomingPlayer.basePrice
         },
         currentPrice:advancedSession.currentPrice,
-        timerEndsAt:advancedSession.timerEndsAt
+        timerEndsAt:advancedSession.timerEndsAt,
+        serverNow:Date.now()
     })
 
+};
+
+//the host ends the auction early: the player up now finishes normally, everyone still waiting goes unsold.
+//with nobody left waiting, finalizeAndAdvance ends the auction by itself.
+const endAuction=async (req,res)=>{
+    try{
+        const roomId=req.room._id;
+        if(!await AuctionSession.exists({room:roomId,status:'live'})){
+            return res.status(400).json({message:"The auction isn't live"});
+        }
+        const {modifiedCount}=await Player.updateMany({room:roomId,status:'pending'},{$set:{status:'unsold'}});
+        emitToRoom(roomId,'auction-ending',{roomId});
+        res.status(200).json({message:'This is the last player',skipped:modifiedCount});
+    }
+    catch(error){
+        console.error('endAuction failed:',error.message);
+        res.status(500).json({message:'Server error',error:error.message});
+    }
 };
 
 const resetAuction=async (req,res)=>{
     try{
         const roomId=req.room._id;
+        //resetting under a running clock could mix with a sale being written at that moment
+        if(await AuctionSession.exists({room:roomId,status:'live'})){
+            return res.status(400).json({message:'The auction is still live'});
+        }
         const players=await Player.find({room:roomId,status:{$in:['sold','unsold']}}).populate('soldTo','teamName');
 
         const results=players.map(player=>({
@@ -314,6 +367,7 @@ const resetAuction=async (req,res)=>{
         //the round is archived above, so its bids go too. otherwise the next round's bid feed would show old bids on the same players
         await Bid.deleteMany({room:roomId});
         await Room.updateOne({_id:roomId},{$set:{status:'lobby'}});
+        emitToRoom(roomId,'auction-reset',{roomId});
 
         res.status(200).json({message:'Auction has been reset. Ready for a new round.'});
     }
@@ -362,7 +416,7 @@ const getCurrentAuction=async (req,res)=>{
         const recentBids=session.currentPlayer
             ? await Bid.find({room:req.room._id,player:session.currentPlayer}).sort({createdAt:-1,_id:-1}).limit(5).select('team amount createdAt')
             : [];
-        res.status(200).json({populatedSession,recentBids});
+        res.status(200).json({populatedSession,recentBids,serverNow:Date.now()});
     }
     catch(error){
         console.error('getCurrentAuction failed:',error.message);
@@ -399,4 +453,4 @@ const autoAdvanceTimer=setInterval(async()=>{
     }
 },1000);
 
-module.exports={getOrCreateSession,startAuction,placeBid,getCurrentAuction,resetAuction,getAuctionRounds,getAuctionRoundById,finalizeAndAdvance,autoAdvanceTimer};
+module.exports={getOrCreateSession,startAuction,placeBid,getCurrentAuction,resetAuction,endAuction,getAuctionRounds,getAuctionRoundById,finalizeAndAdvance,autoAdvanceTimer,HAMMER_GAP_MS};

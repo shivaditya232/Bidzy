@@ -2,7 +2,10 @@ import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
 import Lobby from './pages/Lobby'
+import JoinLink from './pages/JoinLink'
 import ProtectedRoute from './components/ProtectedRoute'
 import HostDashboard from './pages/HostDashboard'
 import AuctionBoard from './pages/AuctionBoard'
@@ -23,6 +26,11 @@ function App() {
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
+      <Route path="/forgot" element={<ForgotPassword />} />
+      {/* the link in the reset email: /reset#<token> */}
+      <Route path="/reset" element={<ResetPassword />} />
+      {/* an invite link */}
+      <Route path="/join/:code" element={<JoinLink />} />
       {/* your rooms: create one or join one with a code */}
       <Route path="/lobby" element={<ProtectedRoute><Lobby /></ProtectedRoute>} />
 

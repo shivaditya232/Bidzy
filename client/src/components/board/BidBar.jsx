@@ -1,13 +1,13 @@
 import { teamStyle } from '../../utils/color'
 
-// On a phone the big paddle sits a screen below the player. Once it scrolls out of view, this bar
+// On a phone or a short laptop screen the big paddle sits below the player. While it's out of view, this bar
 // slides up from the bottom so you can still bid: a small paddle head, the amount, and the clock
-// running down along its top edge. Phones only; on bigger screens the paddle is always in view.
+// running down along its top edge.
 //   show: the big paddle is off screen (and bidding is open)
 function BidBar({ show, glow, code, amount, leading, disabled, progress=0, seconds, onBid }) {
     const hurry=typeof seconds==='number'&&seconds<=5
     return (
-        <div className={`bz-bidbar min-[621px]:hidden ${show ? 'is-on' : ''}`} style={teamStyle(glow)} inert={!show}>
+        <div className={`bz-bidbar ${show ? 'is-on' : ''}`} style={teamStyle(glow)} inert={!show}>
             <i className={`bz-bidbar-clock ${hurry ? 'bz-hurry' : ''}`} style={{transform:`scaleX(${Math.max(0,Math.min(1,progress))})`}} aria-hidden="true" />
             <button type="button" onClick={onBid} disabled={disabled||leading}
                 aria-label={leading ? `You lead at ${amount}` : `Bid ${amount}`}

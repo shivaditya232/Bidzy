@@ -16,7 +16,7 @@ const Room=require('../models/Room');
 const Membership=require('../models/Membership');
 const Bid=require('../models/Bid');
 const Set=require('../models/Set');
-const {placeBid,startAuction,finalizeAndAdvance,getCurrentAuction,resetAuction,autoAdvanceTimer}=require('../controllers/auctionController');
+const {placeBid,startAuction,finalizeAndAdvance,getCurrentAuction,resetAuction,autoAdvanceTimer,HAMMER_GAP_MS}=require('../controllers/auctionController');
 
 const TEST_DB='bidzy_test';
 const TEAM_COUNT=20;
@@ -34,14 +34,21 @@ const makeRoom=async(name,teamCount,playerNames,purse=1000)=>{
 };
 
 // call the real controller with a fake req/res, resolve with {code, body}
-const callAs=(handler,room,member)=>new Promise((resolve)=>{
+const callAs=(handler,room,member,body={})=>new Promise((resolve)=>{
     const res={
         code:200,
         status(code){ this.code=code; return this; },
         json(body){ resolve({code:this.code,body}); }
     };
-    handler({room,member,user:{id:member.user.toString()}},res);
+    handler({room,member,body,user:{id:member.user.toString()}},res);
 });
+
+// what the paddle shows right now: the player up and the next price (same bands as the controller)
+const seen=async(room)=>{
+    const s=await AuctionSession.findOne({room:room._id});
+    const band=room.settings.increments.find(b=>b.upTo===null||s.currentPrice<b.upTo);
+    return {playerId:s.currentPlayer.toString(),amount:s.currentPrice+band.step};
+};
 
 let A; // the main room
 
@@ -80,7 +87,8 @@ test('parallel bids: exactly one winner per price step',async()=>{
         const session=await AuctionSession.findOne({room:A.room._id});
         // every team except the current highest bidder presses "bid" at the same time
         const bidders=A.members.filter(m=>!session.highestBidder || m._id.toString()!==session.highestBidder.toString());
-        const results=await Promise.all(bidders.map(m=>callAs(placeBid,A.room,m)));
+        const tap=await seen(A.room);
+        const results=await Promise.all(bidders.map(m=>callAs(placeBid,A.room,m,tap)));
 
         const winners=results.filter(r=>r.code===200);
         const others=results.filter(r=>r.code!==200);
@@ -135,7 +143,7 @@ test('finalize fired many times at once: purse deducted exactly once',async()=>{
 
 test('late bid after the timer ends is rejected',async()=>{
     await AuctionSession.updateOne({room:A.room._id},{$set:{timerEndsAt:new Date(Date.now()-1000)}});
-    const result=await callAs(placeBid,A.room,A.members[0]);
+    const result=await callAs(placeBid,A.room,A.members[0],await seen(A.room));
     assert.strictEqual(result.code,400);
     assert.strictEqual(result.body.message,'The time is over');
 });
@@ -152,9 +160,10 @@ test('two rooms at the same time: bids and sales never cross over',async()=>{
     assert.deepStrictEqual(started.map(r=>r.code),[200,200]);
 
     // both rooms bid in the same burst
+    const [tapX,tapY]=await Promise.all([seen(X.room),seen(Y.room)]);
     const burst=await Promise.all([
-        ...X.members.map(m=>callAs(placeBid,X.room,m)),
-        ...Y.members.map(m=>callAs(placeBid,Y.room,m))
+        ...X.members.map(m=>callAs(placeBid,X.room,m,tapX)),
+        ...Y.members.map(m=>callAs(placeBid,Y.room,m,tapY))
     ]);
     assert.strictEqual(burst.slice(0,5).filter(r=>r.code===200).length>=1,true);
     assert.strictEqual(burst.slice(5).filter(r=>r.code===200).length>=1,true);
@@ -197,9 +206,16 @@ test('reset clears the old bids, so a new round starts with an empty bid feed',a
     const R=await makeRoom('resetfeed',2,['Feed Player']);
     const hostMember=await Membership.findOne({room:R.room._id,role:'host'});
     assert.strictEqual((await callAs(startAuction,R.room,hostMember)).code,200);
-    assert.strictEqual((await callAs(placeBid,R.room,R.members[0])).code,200);
+    assert.strictEqual((await callAs(placeBid,R.room,R.members[0],await seen(R.room))).code,200);
     assert.strictEqual(await Bid.countDocuments({room:R.room._id}),1);
 
+    // not while the clock runs: a sale could be being written at that moment
+    const early=await callAs(resetAuction,R.room,hostMember);
+    assert.strictEqual(early.code,400);
+    assert.match(early.body.message,/still live/);
+
+    await AuctionSession.updateOne({room:R.room._id},{$set:{timerEndsAt:new Date(Date.now()-1000)}});
+    await finalizeAndAdvance(R.room._id);
     assert.strictEqual((await callAs(resetAuction,R.room,hostMember)).code,200);
     assert.strictEqual(await Bid.countDocuments({room:R.room._id}),0,'old bids are gone after a reset');
 
@@ -207,4 +223,45 @@ test('reset clears the old bids, so a new round starts with an empty bid feed',a
     assert.strictEqual((await callAs(startAuction,lobbyRoom,hostMember)).code,200);
     const current=await callAs(getCurrentAuction,lobbyRoom,R.members[0]);
     assert.deepStrictEqual(current.body.recentBids,[],'the same player up again shows no bids from the last round');
+});
+
+test('a tap only ever buys what the team saw: same player, same price',async()=>{
+    const T=await makeRoom('tapsafe',2,['First Up','Second Up']);
+    const hostMember=await Membership.findOne({room:T.room._id,role:'host'});
+    await callAs(startAuction,T.room,hostMember);
+    const tap=await seen(T.room);
+    assert.strictEqual(tap.amount,55);
+
+    // team 0 bids 55. team 1 tapped at the same 55 but arrives later: refused, not charged 60
+    assert.strictEqual((await callAs(placeBid,T.room,T.members[0],tap)).code,200);
+    const late=await callAs(placeBid,T.room,T.members[1],tap);
+    assert.strictEqual(late.code,409);
+    assert.match(late.body.message,/Price moved to ₹60 L/);
+    assert.strictEqual((await AuctionSession.findOne({room:T.room._id})).currentPrice,55,'price untouched');
+
+    // the hammer falls, the next player is up: a tap meant for the first one is refused
+    const before=Date.now();
+    await AuctionSession.updateOne({room:T.room._id},{$set:{timerEndsAt:new Date(Date.now()-1000)}});
+    await finalizeAndAdvance(T.room._id);
+    const wrongPlayer=await callAs(placeBid,T.room,T.members[1],{playerId:tap.playerId,amount:55});
+    assert.strictEqual(wrongPlayer.code,409);
+    assert.match(wrongPlayer.body.message,/next player/);
+
+    // the new clock is a full timer AFTER the SOLD moment
+    const session=await AuctionSession.findOne({room:T.room._id});
+    assert.ok(session.timerEndsAt.getTime()-before>=HAMMER_GAP_MS+15000,'SOLD does not eat the next clock');
+
+    // no details at all (an old page left open): refused
+    assert.strictEqual((await callAs(placeBid,T.room,T.members[1],{})).code,400);
+});
+
+test('a player deleted the moment he comes up does not freeze the auction',async()=>{
+    const G=await makeRoom('ghosted',2,['Ghost','Real']);
+    const hostMember=await Membership.findOne({room:G.room._id,role:'host'});
+    await callAs(startAuction,G.room,hostMember);
+    await Player.deleteOne({_id:G.players[0]._id});
+    await AuctionSession.updateOne({room:G.room._id},{$set:{timerEndsAt:new Date(Date.now()-1000)}});
+    await finalizeAndAdvance(G.room._id);
+    const session=await AuctionSession.findOne({room:G.room._id});
+    assert.strictEqual(session.currentPlayer.toString(),G.players[1]._id.toString());
 });

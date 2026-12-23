@@ -1,4 +1,4 @@
-// Form checks for sign-up and login. They mirror the server's rules (server/controllers/authController.js),
+// Form checks for sign-up, login and password reset. They mirror the server's rules (server/controllers/authController.js),
 // so most mistakes are caught before a request is sent. The server still checks everything.
 // Each returns an object of field -> message; empty object = no problems.
 
@@ -17,6 +17,23 @@ const checkEmail=(email)=>{
     return null
 }
 
+// a password being chosen: sign-up and reset
+export const validateNewPassword=({password})=>{
+    if(typeof password!=='string'||password.length===0){
+        return {password:'Choose a password'}
+    }
+    if(password.length<MIN_PASSWORD){
+        return {password:`Use at least ${MIN_PASSWORD} characters`}
+    }
+    return {}
+}
+
+// just an email: forgot password
+export const validateEmail=({email})=>{
+    const problem=checkEmail(email)
+    return problem ? {email:problem} : {}
+}
+
 export const validateSignup=({name,email,password})=>{
     const errors={}
     const cleanName=typeof name==='string' ? name.trim() : ''
@@ -30,13 +47,7 @@ export const validateSignup=({name,email,password})=>{
     if(emailProblem){
         errors.email=emailProblem
     }
-    if(typeof password!=='string'||password.length===0){
-        errors.password='Choose a password'
-    }
-    else if(password.length<MIN_PASSWORD){
-        errors.password=`Use at least ${MIN_PASSWORD} characters`
-    }
-    return errors
+    return {...errors,...validateNewPassword({password})}
 }
 
 export const validateLogin=({email,password})=>{

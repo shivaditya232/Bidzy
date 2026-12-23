@@ -17,7 +17,7 @@ const server=http.createServer(app);
 const io=socketConfig.init(server);
 connectDB();
 
-const PORT=process.env.PORT||5000;
+const PORT=process.env.PORT||5050;
 server.listen(PORT,()=>{
     console.log("Server running on port "+PORT);
 });

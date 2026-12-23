@@ -84,6 +84,10 @@ const roomSchema=new mongoose.Schema({
     }
 },{timestamps:true});
 
+//filter: no player pack is being loaded right now (or its lock ran out)
+const notLoadingPack=()=>({$or:[{packLoadingUntil:null},{packLoadingUntil:{$lte:new Date()}}]});
+
 module.exports=mongoose.model('Room',roomSchema);
+module.exports.notLoadingPack=notLoadingPack;
 module.exports.DEFAULT_INCREMENTS=DEFAULT_INCREMENTS;
 module.exports.DEFAULT_RULES=DEFAULT_RULES;

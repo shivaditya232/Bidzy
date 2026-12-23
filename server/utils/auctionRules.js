@@ -1,4 +1,5 @@
 const Player=require('../models/Player');
+const {formatMoney}=require('./money');
 
 //overseas = has a country and it isn't the room's home country (case doesn't matter)
 const isOverseas=(player,rules)=>{
@@ -60,7 +61,7 @@ const checkBid=({rules,squad,player,purseRemaining,amount})=>{
     const playersStillNeeded=Math.max(rules.squadMin-sizeAfter,overseasStillNeeded,0);
     const reserve=playersStillNeeded*rules.minPlayerPrice;
     if(purseRemaining-amount<reserve){
-        return `Bid too high: keep ${reserve} in your purse for the ${playersStillNeeded} more players you need`;
+        return `Bid too high: keep ${formatMoney(reserve)} in your purse for the ${playersStillNeeded} more players you need`;
     }
 
     return null;

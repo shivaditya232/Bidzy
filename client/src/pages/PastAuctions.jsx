@@ -12,6 +12,7 @@ import { useFranchises } from '../hooks/useFranchises'
 import { getRounds } from '../api/history'
 import { getTeams } from '../api/auction'
 import { errorMessage } from '../api/axios'
+import socket from '../api/socket'
 import { formatMoney } from '../utils/money'
 import { teamGlow } from '../utils/board'
 import { roundTotals, teamByName, numberRounds, formatRoundDate } from '../utils/results'
@@ -29,10 +30,12 @@ function PastAuctions(){
 
     useEffect(()=>{
         let cancelled=false
-        Promise.all([getRounds(roomId),getTeams(roomId)])
+        const load=()=>Promise.all([getRounds(roomId),getTeams(roomId)])
             .then(([list,teamList])=>{ if(!cancelled){ setRounds(numberRounds(list)); setTeams(teamList) } })
             .catch(err=>{ if(!cancelled) setError(errorMessage(err)) })
-        return ()=>{ cancelled=true }
+        load()
+        socket.on('auction-reset',load) // the finished round was just saved here
+        return ()=>{ cancelled=true; socket.off('auction-reset',load) }
     },[roomId])
 
     return (

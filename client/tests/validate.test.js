@@ -1,7 +1,7 @@
 // Unit tests for the sign-up / login checks. Run with: npm test (in client/)
 import {test} from 'node:test'
 import assert from 'node:assert'
-import {validateSignup,validateLogin,hasErrors} from '../src/utils/validate.js'
+import {validateSignup,validateLogin,validateEmail,validateNewPassword,hasErrors} from '../src/utils/validate.js'
 
 test('sign-up: a good form has no errors',()=>{
     const errors=validateSignup({name:'Shivaditya',email:'  me@college.edu ',password:'secret1'})
@@ -29,4 +29,13 @@ test('sign-up: odd input never crashes',()=>{
 test('login: needs an email and a password, nothing more',()=>{
     assert.deepStrictEqual(validateLogin({email:'a@b.co',password:'x'}),{},'short passwords are the server\'s call at login')
     assert.deepStrictEqual(Object.keys(validateLogin({email:'',password:''})).sort(),['email','password'])
+})
+
+test('forgot password: one email, then one new password',()=>{
+    assert.deepStrictEqual(validateEmail({email:' a@b.co '}),{})
+    assert.ok(validateEmail({email:''}).email)
+    assert.ok(validateEmail({email:'nope'}).email)
+    assert.deepStrictEqual(validateNewPassword({password:'secret1'}),{})
+    assert.strictEqual(validateNewPassword({password:'12345'}).password,'Use at least 6 characters')
+    assert.ok(validateNewPassword({}).password)
 })

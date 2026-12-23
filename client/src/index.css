@@ -346,8 +346,13 @@ body {
 /* the player photo fades in from the right of the card */
 .bz-lot-photo { -webkit-mask-image: linear-gradient(to left, #000 35%, transparent 100%); mask-image: linear-gradient(to left, #000 35%, transparent 100%); }
 @media (max-width: 620px) {
-  .bz-lot-photo { width: 100% !important; opacity: .38 !important; -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 95%); mask-image: linear-gradient(to bottom, #000 30%, transparent 95%); }
+  .bz-lot-photo { width: 100% !important; -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 95%); mask-image: linear-gradient(to bottom, #000 30%, transparent 95%); }
+  /* a real photo gets the top of the card to itself; the name sits on its lower edge, the numbers below it */
+  img.bz-lot-photo { bottom: auto !important; height: 290px !important; -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); }
+  .bz-lot-face { padding-top: 172px; }
 }
+/* a short laptop screen: a smaller name, so the bid and the paddle both fit */
+@media (max-height: 860px) and (min-width: 621px) { .bz-lot-name { font-size: clamp(40px, 8.4vh, 60px) !important; } }
 /* the newest bid / a new player slides in; a player you win lands in your XI */
 .bz-slide-in { animation: bz-slide-in .45s var(--ease-bidzy); }
 @keyframes bz-slide-in { from { transform: translateY(18px); opacity: 0; } }
@@ -420,14 +425,17 @@ body {
    slides up from the bottom when the big paddle is scrolled out of view */
 .bz-bidbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-  padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  /* as wide as a phone, in the middle on bigger screens */
+  --bar-gap: max(12px, 50% - 230px);
+  padding: 10px max(var(--bar-gap), env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(var(--bar-gap), env(safe-area-inset-left, 0px));
   background: linear-gradient(to top, var(--color-night) 55%, transparent);
   transform: translateY(115%); transition: transform .35s var(--ease-bidzy);
   pointer-events: none;
 }
-.bz-bidbar.is-on { transform: none; pointer-events: auto; }
+.bz-bidbar.is-on { transform: none; }
+.bz-bidbar.is-on .bz-bidbar-btn { pointer-events: auto; } /* only the button: the page beside it stays tappable */
 .bz-bidbar-clock {
-  position: absolute; left: 12px; right: 12px; top: 4px; height: 3px; border-radius: 3px; transform-origin: left;
+  position: absolute; left: var(--bar-gap); right: var(--bar-gap); top: 4px; height: 3px; border-radius: 3px; transform-origin: left;
   background: var(--team-p); box-shadow: 0 0 14px 1px color-mix(in oklab, var(--team-p) 70%, transparent);
   transition: transform .2s linear;
 }

@@ -12,8 +12,9 @@ const FOCUSABLE='button:not([disabled]),[href],input:not([disabled]),select:not(
 //   </Popup>
 //   glow: optional team colours ({p,pd,acc}); the top of the popup glows in them and cross-fades when they change
 //   wide: a roomier popup for forms (520px instead of 420px), or wide="xl" (760px) for side-by-side layouts
+//   focusSheet: start on the popup itself, not its first control (a focused text box opens the phone keyboard)
 // Pass a stable onClose (useCallback): a new function every render would re-run the focus handling.
-function Popup({ open, onClose, title, children, actions, glow, wide=false }) {
+function Popup({ open, onClose, title, children, actions, glow, wide=false, focusSheet=false }) {
     const sheetRef=useRef(null)
     const titleId=useId()
 
@@ -21,7 +22,7 @@ function Popup({ open, onClose, title, children, actions, glow, wide=false }) {
         if(!open) return
         const opener=document.activeElement
         const sheet=sheetRef.current
-        const first=sheet?.querySelector(FOCUSABLE)
+        const first=focusSheet ? null : sheet?.querySelector(FOCUSABLE)
         ;(first||sheet)?.focus()
 
         const onKey=(e)=>{
@@ -49,7 +50,7 @@ function Popup({ open, onClose, title, children, actions, glow, wide=false }) {
             document.removeEventListener('keydown',onKey)
             if(opener&&typeof opener.focus==='function') opener.focus()
         }
-    },[open,onClose])
+    },[open,onClose,focusSheet])
 
     if(!open) return null
 

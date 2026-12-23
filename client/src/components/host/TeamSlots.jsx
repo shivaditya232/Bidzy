@@ -3,7 +3,8 @@ import { teamGlow } from '../../utils/board'
 
 // The room's team slots: filled ones glow in the team's colours, open ones wait.
 //   newestId: the team that just joined lights up
-function TeamSlots({ teams, maxTeams, franchisesByCode, newestId }) {
+//   onRemove(team): shows an × on each team (before the auction starts)
+function TeamSlots({ teams, maxTeams, franchisesByCode, newestId, onRemove }) {
     return (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
             {Array.from({length:maxTeams},(_,i)=>{
@@ -20,6 +21,12 @@ function TeamSlots({ teams, maxTeams, franchisesByCode, newestId }) {
                         <TeamTag team={team} franchisesByCode={franchisesByCode} className="justify-self-start" />
                         <b className="truncate text-sm font-semibold">{team.teamName}</b>
                         {team.name && <small className="text-xs text-fg-2">{team.name}</small>}
+                        {onRemove && (
+                            <button type="button" onClick={()=>onRemove(team)} aria-label={`Remove ${team.teamName}`} title="Remove from the room"
+                                className="absolute top-0 right-0 grid size-9 cursor-pointer place-items-center rounded-[14px] border-0 bg-transparent font-text text-lg leading-none text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fg">
+                                <span aria-hidden="true">×</span>
+                            </button>
+                        )}
                     </div>
                 )
             })}

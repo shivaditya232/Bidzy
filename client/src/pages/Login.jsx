@@ -6,6 +6,7 @@ import Button from '../components/ui/Button'
 import PasswordToggle from '../components/PasswordToggle'
 import { login, isLoggedIn } from '../api/auth'
 import { HOME_PATH } from '../api/rooms'
+import { readInvite } from '../utils/invite'
 import { validateLogin, hasErrors } from '../utils/validate'
 
 const readLoginError=(err)=>{
@@ -62,13 +63,15 @@ function Login(){
     }
 
     return (
-        <AuthLayout title="Welcome back" subtitle="Log in to get back to your rooms.">
+        <AuthLayout title="Welcome back" subtitle={readInvite() ? "You're invited to an auction. Log in to join." : 'Log in to get back to your rooms.'}>
             <form className="grid gap-4" onSubmit={handleSubmit} noValidate>
                 <Field id="login-email" label="Email" type="email" inputMode="email" value={form.email} onChange={update('email')} onBlur={leave('email')}
                     error={errorFor('email')} autoComplete="email" placeholder="you@college.edu" />
                 <Field id="login-password" label="Password" type={showPassword ? 'text' : 'password'} value={form.password} onChange={update('password')} onBlur={leave('password')}
                     error={errorFor('password')} autoComplete="current-password"
                     after={<PasswordToggle shown={showPassword} onToggle={()=>setShowPassword(s=>!s)} />} />
+
+                <Link to="/forgot" state={{email:form.email.trim()}} className="-mt-2 w-max py-1 text-sm text-fg-2 underline underline-offset-[3px] hover:text-fg">Forgot password?</Link>
 
                 {serverError && <p role="alert" className="m-0 rounded-xl bg-alert/10 px-3.5 py-2.5 text-sm text-alert">{serverError}</p>}
 

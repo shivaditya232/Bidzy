@@ -53,7 +53,7 @@ test('sign-up creates a plain account and logs you in',async()=>{
     assert.deepStrictEqual(Object.keys(r.body.user).sort(),['email','id','name'],'only id, name and email come back');
 
     const decoded=jwt.verify(r.body.token,process.env.JWT_SECRET);
-    assert.deepStrictEqual(Object.keys(decoded).filter(k=>!['iat','exp'].includes(k)),['id'],'token carries only the id');
+    assert.deepStrictEqual(Object.keys(decoded).filter(k=>!['iat','exp'].includes(k)),['id','v'],'token carries only the id and the login version');
 });
 
 test('sign-up ignores role, teamName and purse from the body',async()=>{

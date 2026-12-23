@@ -1,6 +1,6 @@
 const express=require('express');
 const router=express.Router();
-const {createRoom,joinRoom,getMyRooms,getRoom,updateRoomSettings,getMyMember,getMembers,updateMember,getFranchises,previewRoom}=require('../controllers/roomController');
+const {createRoom,joinRoom,getMyRooms,getRoom,updateRoomSettings,getMyMember,getMembers,updateMember,leaveRoom,removeMember,switchTeam,deleteRoom,getFranchises,previewRoom}=require('../controllers/roomController');
 const {getMyLineup,saveLineup,getAllLineups}=require('../controllers/lineupController');
 const {protect}=require('../middleware/authMiddleware');
 const {loadRoomMember,requireHost,requireTeam}=require('../middleware/roomMiddleware');
@@ -16,11 +16,16 @@ router.post('/join',protect,joinRoom);
 router.get('/franchises',getFranchises);
 router.get('/preview/:inviteCode',protect,previewRoom);
 router.get('/:roomId',protect,loadRoomMember,getRoom);
+router.delete('/:roomId',protect,loadRoomMember,requireHost,deleteRoom);
 router.patch('/:roomId/settings',protect,loadRoomMember,requireHost,updateRoomSettings);
 
 router.get('/:roomId/members',protect,loadRoomMember,getMembers);
 router.get('/:roomId/members/me',protect,loadRoomMember,getMyMember);
+//'me' before /:memberId so it isn't read as a member id
+router.patch('/:roomId/members/me',protect,loadRoomMember,requireTeam,switchTeam);
+router.delete('/:roomId/members/me',protect,loadRoomMember,requireTeam,leaveRoom);
 router.patch('/:roomId/members/:memberId',protect,loadRoomMember,requireHost,updateMember);
+router.delete('/:roomId/members/:memberId',protect,loadRoomMember,requireHost,removeMember);
 
 //your XI (private), and everyone's XI once the auction ends
 router.get('/:roomId/lineup',protect,loadRoomMember,requireTeam,getMyLineup);

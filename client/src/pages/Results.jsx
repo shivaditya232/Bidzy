@@ -10,6 +10,7 @@ import { useRoom } from '../components/roomContext'
 import { useFranchises } from '../hooks/useFranchises'
 import { getPlayers, getTeams } from '../api/auction'
 import { getRoom, getAllLineups, roomHome } from '../api/rooms'
+import socket, { onRoomJoined } from '../api/socket'
 import { errorMessage } from '../api/axios'
 import { formatMoney } from '../utils/money'
 import { teamGlow } from '../utils/board'
@@ -29,14 +30,26 @@ function Results(){
 
     useEffect(()=>{
         let cancelled=false
-        Promise.all([getRoom(roomId),getPlayers(roomId),getTeams(roomId)])
+        const load=()=>Promise.all([getRoom(roomId),getPlayers(roomId),getTeams(roomId)])
             .then(async([fresh,players,teams])=>{
                 // every XI is private until the auction ends (the server says 403 before that)
                 const lineups=fresh.room.status==='ended' ? await getAllLineups(roomId).catch(()=>null) : null
-                if(!cancelled) setData({room:fresh.room,players,teams,lineups})
+                if(cancelled) return
+                setData({room:fresh.room,players,teams,lineups})
+                setError('')
+                if(!lineups) setFlipped({}) // a new round: no XIs to show yet
             })
             .catch(err=>{ if(!cancelled) setError(errorMessage(err)) })
-        return ()=>{ cancelled=true }
+        load()
+        // keep the squads current while the auction runs, ends or starts over
+        const events=['auction-started','next-player','auction-ended','auction-reset']
+        events.forEach(event=>socket.on(event,load))
+        const stop=onRoomJoined(load)
+        return ()=>{
+            cancelled=true
+            events.forEach(event=>socket.off(event,load))
+            stop()
+        }
     },[roomId])
 
     const room=data?.room||startRoom

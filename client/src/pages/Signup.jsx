@@ -6,6 +6,7 @@ import Button from '../components/ui/Button'
 import PasswordToggle from '../components/PasswordToggle'
 import { signup, isLoggedIn } from '../api/auth'
 import { HOME_PATH } from '../api/rooms'
+import { readInvite } from '../utils/invite'
 import { validateSignup, hasErrors } from '../utils/validate'
 
 // turn a failed request into a message next to the right field (or above the button)
@@ -64,7 +65,7 @@ function Signup(){
     }
 
     return (
-        <AuthLayout title="Make your account" subtitle="Then create a room or join one with a code.">
+        <AuthLayout title="Make your account" subtitle={readInvite() ? "You're invited to an auction. Make an account and you're in." : 'Then create a room or join one with a code.'}>
             <form className="grid gap-4" onSubmit={handleSubmit} noValidate>
                 <Field id="signup-name" label="Name" value={form.name} onChange={update('name')} onBlur={leave('name')}
                     error={errorFor('name')} autoComplete="name" placeholder="Shivaditya" />

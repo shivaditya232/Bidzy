@@ -53,7 +53,7 @@ const makeRoom=async(name)=>{
     const set=await Set.create({room:room._id,name:'S',sequence:1});
     const player=await Player.create({room:room._id,name:name+' star',role:'Batsman',basePrice:50,order:1,set:set._id,status:'live'});
     await AuctionSession.create({room:room._id,currentPlayer:player._id,currentPrice:50,status:'live',timerEndsAt:new Date(Date.now()+60000)});
-    return {room,host,teamUser,team};
+    return {room,host,teamUser,team,player};
 };
 
 before(async()=>{
@@ -114,7 +114,7 @@ test('a bid in room A reaches room A only',async()=>{
     // place a real bid in room A through the controller
     const r=await new Promise((resolve)=>{
         const res={code:200,status(c){this.code=c;return this;},json(b){resolve({code:this.code,body:b});}};
-        placeBid({room:A.room,member:A.team,user:{id:A.teamUser._id.toString()}},res);
+        placeBid({room:A.room,member:A.team,body:{playerId:A.player._id.toString(),amount:55},user:{id:A.teamUser._id.toString()}},res);
     });
     assert.strictEqual(r.code,200);
     await wait(500);

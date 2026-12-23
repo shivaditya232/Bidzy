@@ -20,6 +20,19 @@ export const groupBySet=(players=[],sets=[])=>{
     return ordered.map(set=>({set,players:players.filter(p=>idOf(p.set)===String(set._id))}))
 }
 
+// the sets with only the players that match what the host typed (name, role or country). accents don't matter.
+const plain=(text)=>String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+export const searchGroups=(groups,query)=>{
+    const words=plain(query).split(/\s+/).filter(Boolean)
+    if(words.length===0) return groups
+    return groups
+        .map(({set,players})=>({set,players:players.filter(p=>{
+            const text=plain(`${p.name} ${p.role} ${p.country}`)
+            return words.every(word=>text.includes(word))
+        })}))
+        .filter(group=>group.players.length>0)
+}
+
 // what has to be true before the host can start
 export const startChecks=(teams=[],players=[])=>{
     const pending=players.filter(p=>p.status==='pending').length

@@ -1,7 +1,7 @@
 // Unit tests for the host screen helpers. Run with: npm test (in client/)
 import {test} from 'node:test'
 import assert from 'node:assert'
-import {groupBySet,startChecks,canStart,auctionProgress,teamSummaries,biggestBuy,emptyPlayerForm,playerToForm,validatePlayer,playerPayload,settingsToForm,validateSettings,settingsPayload} from '../src/utils/host.js'
+import {groupBySet,searchGroups,startChecks,canStart,auctionProgress,teamSummaries,biggestBuy,emptyPlayerForm,playerToForm,validatePlayer,playerPayload,settingsToForm,validateSettings,settingsPayload} from '../src/utils/host.js'
 
 const sets=[{_id:'s2',name:'Bowlers',sequence:2},{_id:'s1',name:'Marquee',sequence:1},{_id:'s3',name:'Empty',sequence:3}]
 const players=[
@@ -74,4 +74,18 @@ test('host: photo credits travel with the photo',()=>{
     assert.strictEqual(playerPayload({...own,image:''}).imageCredit,null,'no photo, no credit')
     assert.ok(validatePlayer({...own,image:'data:text/html;base64,AAAA'}).image)
     assert.strictEqual(playerToForm({name:'A',imageCredit:{author:'Asha'}}).credit,'Asha')
+})
+
+test('searchGroups: finds players by name, role or country, and hides empty sets',()=>{
+    const groups=[
+        {set:{_id:'a'},players:[{name:'Virat Kohli',role:'Batsman',country:'India'},{name:'José Test',role:'Bowler',country:'Spain'}]},
+        {set:{_id:'b'},players:[{name:'Rashid Khan',role:'Bowler',country:'Afghanistan'}]}
+    ]
+    const names=(q)=>searchGroups(groups,q).map(g=>g.players.map(p=>p.name))
+    assert.deepStrictEqual(names('kohli'),[['Virat Kohli']])
+    assert.deepStrictEqual(names('jose'),[['José Test']])
+    assert.deepStrictEqual(names('bowler'),[['José Test'],['Rashid Khan']])
+    assert.deepStrictEqual(names('bowler afgh'),[['Rashid Khan']])
+    assert.deepStrictEqual(names('nobody'),[])
+    assert.strictEqual(searchGroups(groups,'  '),groups)
 })

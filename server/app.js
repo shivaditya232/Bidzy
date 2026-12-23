@@ -24,8 +24,9 @@ const createApp=()=>{
     app.use(cors({origin:checkOrigin}));
     //2mb: room for a bulk upload with small photos (each photo is at most 60 KB)
     app.use(express.json({limit:'2mb'}));
-    //a ceiling for everything: 600 requests a minute per IP (a busy classroom behind one IP stays well under)
-    app.use('/api',rateLimit({windowMs:60*1000,max:600}));
+    //a ceiling for everything, per IP. a whole class on one college wifi shares an IP, and every board
+    //re-reads 4-5 things after each player: 20 teams with a 5 s timer is already ~800 a minute
+    app.use('/api',rateLimit({windowMs:60*1000,max:3000}));
 
     app.use('/api/auth',authRoutes);
     app.use('/api/users',userRoutes);

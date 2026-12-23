@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Popup from './ui/Popup'
-import Field from './ui/Field'
 import Button from './ui/Button'
+import { FranchisePicker, CustomTeamFields } from './TeamPicker'
 import { previewRoom, joinRoom, roomHome } from '../api/rooms'
-import { HOUSE_GLOW, CUSTOM_COLOURS, deriveGlow, teamStyle } from '../utils/color'
+import { HOUSE_GLOW, deriveGlow } from '../utils/color'
 import { useFranchises } from '../hooks/useFranchises'
 import { cleanCode, CODE_LENGTH } from '../utils/lobby'
 
@@ -22,11 +22,13 @@ const readError=(err)=>{
 
 // Join a room: type the 6-letter code, then pick a franchise (IPL room) or a name and colour (custom room).
 // The popup takes on your team's colours as soon as you pick.
+// startCode: filled in for you when you came through an invite link
+// onJoined: you're about to be taken into a room
 // myRooms: your rooms from the lobby, to spot a code for a room you're already in.
-function JoinRoomPopup({ onClose, myRooms }){
+function JoinRoomPopup({ onClose, myRooms, startCode='', onJoined }){
     const navigate=useNavigate()
     const { franchises, byCode }=useFranchises()
-    const [letters,setLetters]=useState(EMPTY)
+    const [letters,setLetters]=useState(()=>EMPTY.map((_,i)=>startCode[i]||''))
     const [lookup,setLookup]=useState({code:'',state:'idle'}) // the last answer: found | error, for `code`
     const [pick,setPick]=useState(null)        // IPL: franchise code
     const [teamName,setTeamName]=useState('')  // custom
@@ -112,6 +114,7 @@ function JoinRoomPopup({ onClose, myRooms }){
         try{
             const body=isIpl ? {inviteCode:code,franchise:pick} : {inviteCode:code,teamName:teamName.trim(),color}
             const result=await joinRoom(body)
+            onJoined?.()
             navigate(roomHome(result.room._id,'team'))
         }
         catch(err){
@@ -128,8 +131,8 @@ function JoinRoomPopup({ onClose, myRooms }){
     const pickedName=isIpl&&pick ? byCode[pick]?.name : teamName.trim()
 
     return (
-        <Popup open onClose={onClose} title="Join a room" glow={glow} wide>
-            <p className="m-0 mb-5">Type the 6-letter code your host sent you.</p>
+        <Popup open onClose={onClose} title="Join a room" glow={glow} wide focusSheet={Boolean(startCode)}>
+            <p className="m-0 mb-5">{startCode ? 'The code from your invite is filled in.' : 'Type the 6-letter code your host sent you.'}</p>
 
             <div className="grid gap-4 text-fg">
                 <div className="grid grid-cols-6 gap-2" role="group" aria-label="Invite code">
@@ -161,7 +164,7 @@ function JoinRoomPopup({ onClose, myRooms }){
                     {alreadyIn && (
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-white/15 bg-night/50 px-3.5 py-3">
                             <span className="text-sm text-fg-2">You're already in <b className="text-fg">{alreadyIn.room.name}</b>.</span>
-                            <Button kind="secondary" size="sm" arrow onClick={()=>navigate(roomHome(alreadyIn.room._id,alreadyIn.myRole))}>Open it</Button>
+                            <Button kind="secondary" size="sm" arrow onClick={()=>{ onJoined?.(); navigate(roomHome(alreadyIn.room._id,alreadyIn.myRole)) }}>Open it</Button>
                         </div>
                     )}
 
@@ -179,62 +182,12 @@ function JoinRoomPopup({ onClose, myRooms }){
                             {closedReason && <p role="alert" className="m-0 rounded-xl bg-alert/10 px-3.5 py-2.5 text-sm text-alert">{closedReason}</p>}
 
                             {!closedReason && isIpl && (
-                                <div className="grid gap-2">
-                                    <span id="join-franchise-label" className="text-sm font-semibold">Pick your franchise</span>
-                                    <div role="radiogroup" aria-labelledby="join-franchise-label" className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-                                        {franchises.map(f=>{
-                                            const isTaken=taken.has(f.code)
-                                            return (
-                                                <button
-                                                    key={f.code}
-                                                    type="button"
-                                                    role="radio"
-                                                    aria-checked={pick===f.code}
-                                                    aria-label={isTaken ? `${f.name}, taken` : f.name}
-                                                    disabled={isTaken}
-                                                    onClick={()=>{ setPick(f.code); setJoinError('') }}
-                                                    style={{...teamStyle(f.glow),'--bz-edge':'4px'}}
-                                                    className={`bz-team-chip grid aspect-square cursor-pointer place-items-center rounded-xl border-0 font-num text-[clamp(15px,4vw,19px)] font-black tracking-[.03em]
-                                                        transition-transform duration-150 ease-bidzy focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-fg
-                                                        disabled:cursor-not-allowed disabled:brightness-[.45] disabled:grayscale
-                                                        ${pick===f.code ? 'outline-3 outline-offset-2 outline-white' : 'enabled:hover:-translate-y-0.5'}`}
-                                                >
-                                                    <span className="relative">{f.code}</span>
-                                                    {isTaken && <span className="absolute bottom-[7px] font-text text-[9px] font-bold tracking-[.12em] text-white/85">TAKEN</span>}
-                                                </button>
-                                            )
-                                        })}
-                                    </div>
-                                    <p className="m-0 min-h-[22px] text-[15px] text-fg-2">
-                                        {pick ? <>You'll be <b className="text-fg">{byCode[pick]?.name}</b>.</> : taken.size===0 ? 'All 10 are free.' : `${taken.size} ${taken.size===1 ? 'franchise is' : 'franchises are'} taken.`}
-                                    </p>
-                                </div>
+                                <FranchisePicker franchises={franchises} taken={taken} pick={pick} onPick={code=>{ setPick(code); setJoinError('') }} />
                             )}
 
                             {!closedReason && !isIpl && (
-                                <>
-                                    <Field id="join-team-name" label="Team name" value={teamName} maxLength={40} autoComplete="off" placeholder="Lane 4 Lions"
-                                        onChange={e=>{ setTeamName(e.target.value); setJoinError('') }} onBlur={()=>setNameTouched(true)} error={nameError} />
-                                    <div className="grid gap-2">
-                                        <span id="join-colour-label" className="text-sm font-semibold">Team colour</span>
-                                        <div role="radiogroup" aria-labelledby="join-colour-label" className="grid grid-cols-6 gap-2">
-                                            {CUSTOM_COLOURS.map(c=>(
-                                                <button
-                                                    key={c}
-                                                    type="button"
-                                                    role="radio"
-                                                    aria-checked={color===c}
-                                                    aria-label={`Colour ${c}`}
-                                                    onClick={()=>{ setColor(c); setJoinError('') }}
-                                                    style={{background:c}}
-                                                    className={`aspect-square cursor-pointer rounded-full border-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-fg
-                                                        ${color===c ? 'outline-3 outline-offset-2 outline-white' : ''}`}
-                                                />
-                                            ))}
-                                        </div>
-                                        {tried&&!color && <span className="text-[13px] text-alert">Pick a colour</span>}
-                                    </div>
-                                </>
+                                <CustomTeamFields teamName={teamName} onName={name=>{ setTeamName(name); setJoinError('') }} onNameBlur={()=>setNameTouched(true)} nameError={nameError}
+                                    color={color} onColor={c=>{ setColor(c); setJoinError('') }} colorError={tried&&!color ? 'Pick a colour' : undefined} />
                             )}
 
                             {joinError && <p role="alert" className="m-0 rounded-xl bg-alert/10 px-3.5 py-2.5 text-sm text-alert">{joinError}</p>}

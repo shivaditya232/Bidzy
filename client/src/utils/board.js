@@ -15,15 +15,16 @@ export const nextBid=(price,increments)=>price+bidStep(price,increments)
 export const statsFor=(player)=>{
     const s=player?.stats||{}
     const n=(v)=>v??0
-    // a rate of 0 means we don't know it (e.g. no strike rate in the source data): show a dash, not 0
-    const r=(v)=>v ? v : '–'
+    // a rate of 0 means we don't know it (e.g. no strike rate in the source data): leave that box out
+    const known=(rows)=>rows.filter(([,value])=>value!==null)
+    const r=(v)=>v||null
     if(player?.role==='Bowler'){
-        return [['Matches',n(s.matches)],['Wickets',n(s.wickets)],['Economy',r(s.bowlingEconomy)],['Runs',n(s.runs)]]
+        return known([['Matches',n(s.matches)],['Wickets',n(s.wickets)],['Economy',r(s.bowlingEconomy)],['Runs',n(s.runs)]])
     }
     if(player?.role==='Allrounder'){
-        return [['Matches',n(s.matches)],['Runs',n(s.runs)],['Wickets',n(s.wickets)],['Strike rate',r(s.strikeRate)]]
+        return known([['Matches',n(s.matches)],['Runs',n(s.runs)],['Wickets',n(s.wickets)],['Strike rate',r(s.strikeRate)]])
     }
-    return [['Matches',n(s.matches)],['Runs',n(s.runs)],['Average',r(s.battingAverage)],['Strike rate',r(s.strikeRate)]]
+    return known([['Matches',n(s.matches)],['Runs',n(s.runs)],['Average',r(s.battingAverage)],['Strike rate',r(s.strikeRate)]])
 }
 
 export const isOverseas=(player,homeCountry='India')=>Boolean(player?.country)&&player.country.trim().toLowerCase()!==String(homeCountry).trim().toLowerCase()
@@ -52,6 +53,15 @@ export const placeInFirstOpen=(lineup=[],playerId)=>{
     if(open===-1) return null
     full[open]={...full[open],player:String(playerId)}
     return full
+}
+
+// a bid can land while a reload is still on its way, and the reload then answers with the older price.
+// put the newest bid we heard back on top. (every bid only moves the clock forward, so an earlier clock
+// means the bid is from a round that's over)
+export const withBid=(session,bid)=>{
+    if(!bid||session?.status!=='live'||idOf(session.currentPlayer)!==idOf(bid.currentPlayer)) return session
+    if(bid.currentPrice<=session.currentPrice||new Date(bid.timerEndsAt)<new Date(session.timerEndsAt)) return session
+    return {...session,currentPrice:bid.currentPrice,highestBidder:bid.highestBidder,timerEndsAt:bid.timerEndsAt}
 }
 
 // players still to come, in auction order (the server already sorts by set, then order)

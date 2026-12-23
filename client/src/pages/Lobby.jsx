@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Aura from '../components/ui/Aura'
 import Button from '../components/ui/Button'
 import Toast from '../components/ui/Toast'
@@ -10,6 +10,7 @@ import JoinRoomPopup from '../components/JoinRoomPopup'
 import { getMe, logout } from '../api/auth'
 import { getMyRooms } from '../api/rooms'
 import { useFranchises } from '../hooks/useFranchises'
+import { copyInvite, readInvite, forgetInvite } from '../utils/invite'
 import { sortRooms, greeting, lobbyLine } from '../utils/lobby'
 
 // Your rooms: every room you host or play in, live ones first.
@@ -20,8 +21,10 @@ function Lobby(){
     const [name,setName]=useState('')
     const [rooms,setRooms]=useState(null) // null = still loading
     const [loadError,setLoadError]=useState(false)
-    const [popup,setPopup]=useState(null) // 'create' | 'join' | null
-    const [toast,setToast]=useState(null)
+    const [invite,setInvite]=useState(readInvite) // the code from an invite link, kept until the popup is closed or you've joined
+    const [popup,setPopup]=useState(invite ? 'join' : null) // 'create' | 'join' | null
+    const { state:arrival }=useLocation()        // {notice}: why you were sent here (left a room, a room was deleted...)
+    const [toast,setToast]=useState(arrival?.notice||null)
     const toastTimer=useRef(null)
 
     const signOut=useCallback(()=>{
@@ -43,26 +46,24 @@ function Lobby(){
         loadRooms()
     },[loadRooms])
 
-    useEffect(()=>()=>clearTimeout(toastTimer.current),[])
-
     const showToast=useCallback((message)=>{
         clearTimeout(toastTimer.current)
         setToast(message)
         toastTimer.current=setTimeout(()=>setToast(null),2200)
     },[])
+    useEffect(()=>()=>clearTimeout(toastTimer.current),[])
 
-    const copyCode=async(code)=>{
-        try{
-            await navigator.clipboard.writeText(code)
-            showToast(`Code ${code} copied`)
-        }
-        catch{
-            showToast(`Code: ${code}`)
-        }
-    }
+    // the note you arrived with is already on screen: forget it (a refresh shouldn't repeat it) and fade it later
+    useEffect(()=>{
+        if(!arrival?.notice) return
+        navigate('.',{replace:true,state:null})
+        toastTimer.current=setTimeout(()=>setToast(null),4000)
+    },[arrival,navigate])
+
+    const copyLink=async(code)=>showToast(await copyInvite(code))
 
     // stable, so the popup doesn't re-run its focus handling on every render
-    const closePopup=useCallback(()=>setPopup(null),[])
+    const closePopup=useCallback(()=>{ setPopup(null); setInvite(''); forgetInvite() },[])
 
     const sorted=rooms ? sortRooms(rooms) : []
     const firstName=name.split(' ')[0]
@@ -133,7 +134,7 @@ function Lobby(){
                                     entry={entry}
                                     franchisesByCode={byCode}
                                     wide={entry.room.status==='live'}
-                                    onCopyCode={copyCode}
+                                    onCopyLink={copyLink}
                                 />
                             ))}
                         </div>
@@ -142,8 +143,9 @@ function Lobby(){
             </main>
 
             {/* mounted only while open, so each one starts fresh */}
-            {popup==='create' && <CreateRoomPopup onClose={closePopup} onCreated={loadRooms} onCopyCode={copyCode} />}
-            {popup==='join' && <JoinRoomPopup onClose={closePopup} myRooms={rooms||[]} />}
+            {popup==='create' && <CreateRoomPopup onClose={closePopup} onCreated={loadRooms} onCopyLink={copyLink} />}
+            {/* with an invite, wait for your rooms: you may already be in that one */}
+            {popup==='join' && (!invite||rooms||loadError) && <JoinRoomPopup onClose={closePopup} myRooms={rooms||[]} startCode={invite} onJoined={forgetInvite} />}
             {toast && <Toast message={toast} tone="good" />}
         </div>
     )

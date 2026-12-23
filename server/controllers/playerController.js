@@ -1,6 +1,7 @@
 const Player=require('../models/Player');
 const Set=require('../models/Set');
 const {checkImage,cleanCredit}=require('../utils/playerImage');
+const {checkPlayer}=require('../utils/playerInput');
 
 //the only fields a host may send for a player. status, soldTo, soldPrice, order and room are the
 //auction's business: copying the whole body would let a request mark a player "sold" to anyone.
@@ -38,6 +39,10 @@ const getPlayers=async (req,res)=>{
 
 const createPlayer=async (req,res)=>{
     try{
+        const problem=checkPlayer(req.body);
+        if(problem){
+            return res.status(400).json({message:problem});
+        }
         const {set}=req.body;
         const imageProblem=checkImage(req.body.image);
         if(imageProblem){
@@ -62,6 +67,10 @@ const updatePlayer=async (req,res)=>{
     try{
         const {imageCredit}=req.body;
         const updates=pickPlayer(req.body);
+        const problem=checkPlayer(updates,{partial:true});
+        if(problem){
+            return res.status(400).json({message:problem});
+        }
         //the host saved this player's role: it's no longer a guess
         if(updates.role!==undefined) updates.roleGuessed=false;
         const imageProblem=checkImage(updates.image);
@@ -107,6 +116,10 @@ const bulkCreatePlayers=async (req,res)=>{
         }
 
         for (const player of players) {
+      const problem=checkPlayer(player);
+      if(problem){
+        return res.status(400).json({message:problem});
+      }
       const setExists = await Set.findOne({_id:player.set,room:req.room._id});
       if (!setExists) {
         return res.status(400).json({ message: `Invalid set ID for player ${player.name}` });
@@ -141,7 +154,11 @@ const deletePlayer=async (req,res)=>{
         if(player.status!=='pending'){
             return res.status(400).json({message:'Only pending players can be deleted'});
         }
-        await Player.deleteOne({_id:player._id});
+        //status again in the filter: he may have come up for bidding since we read him
+        const {deletedCount}=await Player.deleteOne({_id:player._id,status:'pending'});
+        if(deletedCount===0){
+            return res.status(400).json({message:'Only pending players can be deleted'});
+        }
         res.status(200).json({message:'Player deleted successfully'});
     }
     catch(error){

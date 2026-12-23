@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Aura from '../components/ui/Aura'
 import Button from '../components/ui/Button'
 import Toast from '../components/ui/Toast'
 import BackLink from '../components/ui/BackLink'
 import PageSkeleton from '../components/ui/PageSkeleton'
+import CantReach from '../components/ui/CantReach'
 import LotCard from '../components/board/LotCard'
 import PlayerAvatar from '../components/board/PlayerAvatar'
 import TeamTag from '../components/board/TeamTag'
@@ -19,23 +20,28 @@ import PackPicker from '../components/host/PackPicker'
 import Popup from '../components/ui/Popup'
 import { useRoom } from '../components/roomContext'
 import { useFranchises } from '../hooks/useFranchises'
-import socket, { connectToRoom } from '../api/socket'
+import socket, { onRoomJoined } from '../api/socket'
 import { getAuction, getPlayers, getTeams } from '../api/auction'
-import { getSets, startAuction, resetAuction } from '../api/host'
+import { getSets, startAuction, endAuction, removeTeam, deleteRoom, resetAuction } from '../api/host'
 import { getRoom } from '../api/rooms'
 import { errorMessage } from '../api/axios'
 import { formatMoney } from '../utils/money'
-import { idOf, isOverseas, upcomingPlayers, teamGlow } from '../utils/board'
+import { copyInvite } from '../utils/invite'
+import { idOf, withBid, isOverseas, upcomingPlayers, teamGlow } from '../utils/board'
 import SoundToggle from '../components/ui/SoundToggle'
 import { playSound, primeSound } from '../utils/sound'
 import { bidCue, finishCue } from '../utils/soundCues'
-import { groupBySet, startChecks, canStart, auctionProgress, teamSummaries, biggestBuy } from '../utils/host'
+import { nextOffset, timeLeft } from '../utils/clock'
+import { groupBySet, searchGroups, startChecks, canStart, auctionProgress, teamSummaries, biggestBuy } from '../utils/host'
 
 const HAMMER_MS=2800
 
 const panel='grid min-w-0 content-start gap-3.5 rounded-[22px] border border-line bg-night-2/80 p-[18px] backdrop-blur-md'
 const panelTitle='m-0 flex items-center justify-between gap-2.5 font-num text-[26px] font-black uppercase'
 const panelNote='font-text text-xs font-semibold tracking-[.02em] text-fg-3 normal-case'
+const FOLD_FROM=20   // more players than this: the sets start folded
+const SEARCH_FROM=8  // more than this: show the search box
+
 const pill='grid rounded-xl border border-line bg-night/55 px-3 pt-1.5 pb-[5px]'
 const pillLabel='text-[10px] font-bold tracking-[.14em] text-fg-3 uppercase'
 const pillValue='font-num text-[19px] leading-[1.05] font-extrabold tabular-nums'
@@ -49,16 +55,25 @@ const Pill=({ label, value })=><div className={pill}><small className={pillLabel
 // setting up (teams, players, settings, start), live (the lot, the clock, every team's purse), over (who bought what).
 function HostDashboard(){
     const { roomId, room:startRoom }=useRoom()
+    const navigate=useNavigate()
     const { franchises, byCode }=useFranchises()
     const [room,setRoom]=useState(startRoom)
     const [data,setData]=useState(null)        // {session, players, teams, sets}
     const [feed,setFeed]=useState([])
     const [hammer,setHammer]=useState(null)
     const [now,setNow]=useState(()=>Date.now())
-    const [popup,setPopup]=useState(null)      // {kind:'player'|'settings'|'sets'|'pack'|'start'|'reset', player?}
+    const [popup,setPopup]=useState(null)      // {kind:'player'|'settings'|'sets'|'pack'|'start'|'reset'|'remove'|'end'|'delete', player?, team?}
     const [toast,setToast]=useState(null)
+    const [failed,setFailed]=useState(null)   // why the first load didn't work
+    const [query,setQuery]=useState('')        // the player search while setting up
+    const [folds,setFolds]=useState({})       // setId -> open? (only the ones the host tapped)
     const [newestTeamId,setNewestTeamId]=useState(null)
     const toastTimer=useRef(null)
+    const clockOffset=useRef(null)   // server clock minus this device's clock
+    const lotRef=useRef('')          // the player on this screen, for events that arrive between renders
+    const hammerRef=useRef(false)
+    const lastBid=useRef(null)       // the newest bid heard live, in case a reload answers with an older price
+    const loadSeq=useRef({asked:0,shown:0})
 
     const showToast=useCallback((message,tone='info')=>{
         clearTimeout(toastTimer.current)
@@ -67,18 +82,42 @@ function HostDashboard(){
     },[])
 
     const loadAll=useCallback(async()=>{
+        const seq=++loadSeq.current.asked
         const [auction,players,teams,sets,fresh]=await Promise.all([
             getAuction(roomId),getPlayers(roomId),getTeams(roomId),getSets(roomId),getRoom(roomId)
         ])
+        // two reloads can overlap: an older answer must not replace a newer one
+        if(seq<loadSeq.current.shown) return
+        loadSeq.current.shown=seq
+        clockOffset.current=nextOffset(clockOffset.current,auction.serverNow,Date.now())
+        const session=withBid(auction.populatedSession,lastBid.current)
+        lotRef.current=idOf(session?.currentPlayer)
         setRoom(fresh.room)
-        setData({session:auction.populatedSession,players,teams,sets})
+        setData({session,players,teams,sets})
         const rows=(auction.recentBids||[]).map(b=>({key:`${idOf(b.team)}-${b.amount}`,teamId:idOf(b.team),amount:b.amount}))
+        if(session!==auction.populatedSession) rows.unshift({key:`${idOf(session.highestBidder)}-${session.currentPrice}`,teamId:idOf(session.highestBidder),amount:session.currentPrice})
         setFeed(rows.filter((row,i)=>rows.findIndex(r=>r.key===row.key)===i))
     },[roomId])
 
+    // after a missed event or a failed reload: keep trying for a few seconds, quietly
+    const refresh=useCallback(async()=>{
+        for(let attempt=0;attempt<4;attempt++){
+            try{ return await loadAll() }
+            catch(err){
+                if(err.response?.status===401||err.response?.status===403) return
+                await new Promise(done=>setTimeout(done,1500))
+            }
+        }
+    },[loadAll])
+
+    // the first load. if it fails, say so and offer another go (joining the room live also reloads)
+    const firstLoad=useCallback(()=>{
+        setFailed(null)
+        loadAll().catch(err=>setFailed(errorMessage(err)))
+    },[loadAll])
     useEffect(()=>{
-        loadAll().catch(err=>showToast(errorMessage(err),'bad'))
-    },[loadAll,showToast])
+        loadAll().catch(err=>setFailed(errorMessage(err)))
+    },[loadAll])
 
     // live events
     useEffect(()=>{
@@ -89,44 +128,66 @@ function HostDashboard(){
             // re-read the teams so a new one shows its owner's name like the others
             getTeams(roomId).then(list=>setData(prev=>prev ? {...prev,teams:list} : prev)).catch(()=>{})
         }
-        const onStarted=()=>{ loadAll().catch(()=>{}) }
+        // someone left, or switched franchise
+        const onTeams=()=>{ getTeams(roomId).then(list=>setData(prev=>prev ? {...prev,teams:list} : prev)).catch(()=>{}) }
+        const onLeft=(event)=>{ showToast(`${event.teamName} ${event.byHost ? 'removed' : 'left'}`); onTeams() }
+        const syncClock=(event)=>{ clockOffset.current=nextOffset(clockOffset.current,event.serverNow,Date.now()) }
+        const onStarted=(event)=>{ syncClock(event); refresh() }
         // the host hears every bid as a rival's paddle (no outbid nudge or clock ticks: he isn't bidding)
         const onBid=(event)=>{
+            syncClock(event)
+            lastBid.current=event
+            if(idOf(event.currentPlayer)!==lotRef.current){
+                if(!hammerRef.current) refresh()
+                return
+            }
             playSound(bidCue({bidderId:idOf(event.highestBidder),myId:null}))
             setData(prev=>prev ? {...prev,session:{...prev.session,currentPrice:event.currentPrice,highestBidder:event.highestBidder,timerEndsAt:event.timerEndsAt}} : prev)
             const key=`${idOf(event.highestBidder)}-${event.currentPrice}`
             setFeed(prev=>prev.some(b=>b.key===key) ? prev : [{key,teamId:idOf(event.highestBidder),amount:event.currentPrice},...prev].slice(0,5))
         }
         const onFinished=(event)=>{
+            syncClock(event)
+            hammerRef.current=true
             const done=event.finishedPlayer
             const sold=done?.status==='sold'
             playSound(finishCue({status:done?.status,myId:null}))
             setHammer({key:done?.id||Date.now(),sold,detail:sold ? `To ${done.teamName} · ${formatMoney(done.soldPrice)}` : undefined})
-            setTimeout(()=>{
-                setHammer(null)
-                loadAll().catch(()=>{})
+            setTimeout(async()=>{
+                await refresh()
+                hammerRef.current=false
+                setHammer(null) // after the reload, so the sold player never flashes back as if he were still up
             },HAMMER_MS)
         }
         socket.on('team-joined',onJoined)
+        socket.on('team-left',onLeft)
+        socket.on('team-updated',onTeams)
         socket.on('auction-started',onStarted)
+        socket.on('auction-ending',refresh)
         socket.on('bid-placed',onBid)
         socket.on('next-player',onFinished)
         socket.on('auction-ended',onFinished)
-        connectToRoom(roomId)
+        socket.on('auction-reset',refresh)
+        const stopJoined=onRoomJoined(refresh)
         return ()=>{
             socket.off('team-joined',onJoined)
+            socket.off('team-left',onLeft)
+            socket.off('team-updated',onTeams)
             socket.off('auction-started',onStarted)
+            socket.off('auction-ending',refresh)
             socket.off('bid-placed',onBid)
             socket.off('next-player',onFinished)
             socket.off('auction-ended',onFinished)
+            socket.off('auction-reset',refresh)
+            stopJoined()
         }
-    },[roomId,loadAll,showToast])
+    },[roomId,refresh,showToast])
 
     // the host's first tap (usually "Start") turns sound on, before the Sound pill shows up
     useEffect(()=>{ primeSound() },[])
 
     useEffect(()=>{
-        const tick=setInterval(()=>setNow(Date.now()),200)
+        const tick=setInterval(()=>setNow(Date.now()+(clockOffset.current||0)),200)
         return ()=>{ clearInterval(tick); clearTimeout(toastTimer.current) }
     },[])
 
@@ -146,6 +207,7 @@ function HostDashboard(){
     const teamsById=useMemo(()=>Object.fromEntries((data?.teams||[]).map(t=>[String(t._id),t])),[data?.teams])
 
     if(!data){
+        if(failed) return <CantReach onRetry={firstLoad} />
         return <PageSkeleton kind="host" />
     }
 
@@ -156,15 +218,7 @@ function HostDashboard(){
     const leaderId=idOf(session?.highestBidder)
     const leader=leaderId ? teamsById[leaderId]||{teamName:session.highestBidder?.teamName} : null
 
-    const copyCode=async()=>{
-        try{
-            await navigator.clipboard.writeText(room.inviteCode)
-            showToast(`Code ${room.inviteCode} copied`,'good')
-        }
-        catch{
-            showToast(`Code: ${room.inviteCode}`)
-        }
-    }
+    const copyLink=async()=>showToast(await copyInvite(room.inviteCode),'good')
 
     const chip={
         setup:<span className="inline-flex shrink-0 items-center gap-[7px] whitespace-nowrap rounded-full border border-white/15 bg-night/50 px-2.5 pt-1 pb-[3px] text-[11px] font-bold tracking-[.14em] uppercase"><i className="size-[7px] rounded-full bg-floodlight" aria-hidden="true" />In the lobby</span>,
@@ -211,13 +265,28 @@ function HostDashboard(){
                 <ConfirmPopup title="Start a new round?" line="Results are saved; purses and squads reset." confirmLabel="New round" danger
                     onConfirm={async()=>{ await resetAuction(roomId); await loadAll() }} onClose={closePopup} />
             )}
-            {toast && <Toast message={toast.message} tone={toast.tone} />}
+            {popup?.kind==='remove' && (
+                <ConfirmPopup title={`Remove ${popup.team.teamName}?`} line="Their spot opens up; they can rejoin with the code." confirmLabel="Remove" danger
+                    onConfirm={()=>removeTeam(roomId,popup.team._id)} onClose={closePopup} />
+            )}
+            {popup?.kind==='end' && (
+                <ConfirmPopup title="End the auction early?" line="This player finishes; everyone after goes unsold." confirmLabel="End it" cancelLabel="Keep going" danger
+                    onConfirm={async()=>{ await endAuction(roomId); await loadAll() }} onClose={closePopup} />
+            )}
+            {popup?.kind==='delete' && (
+                <ConfirmPopup title="Delete this room?" line="The room and its past auctions are gone for good." confirmLabel="Delete" danger
+                    onConfirm={async()=>{ await deleteRoom(roomId); navigate('/lobby',{replace:true,state:{notice:`${room.name} was deleted`}}) }} onClose={closePopup} />
+            )}
+            {toast && <Toast message={toast.message} tone={toast.tone} raised={phase==='setup'&&canStart(teams,players)} />}
         </Aura>
     )
 
     // ---------- 1. setting up ----------
     function renderSetup(){
-        const groups=groupBySet(players,sets)
+        const searching=query.trim()!==''
+        const groups=searchGroups(groupBySet(players,sets),query)
+        // a long list starts folded, so the page stays a few screens tall
+        const isOpen=(setId)=>searching||(folds[setId]??players.length<=FOLD_FROM)
         const checks=startChecks(teams,players)
         const rules=room.settings.rules||{}
         const letters=String(room.inviteCode||'').split('')
@@ -227,7 +296,7 @@ function HostDashboard(){
                     <div>
                         <span className={eyebrow}>Setting up</span>
                         <h1 className={pageTitle}>Get the room ready</h1>
-                        <p className="m-0 max-w-[56ch] text-base text-fg-2">Send the code, add your players, then start when the teams are in. Settings lock once the first player is up.</p>
+                        <p className="m-0 max-w-[56ch] text-base text-fg-2">Send the link, add your players, then start when the teams are in. Settings lock once the first player is up.</p>
                     </div>
                     <div className="bz-ticket grid gap-2 rounded-[18px] px-[18px] py-4 min-[421px]:min-w-[280px]">
                         <small className="text-[11px] font-bold tracking-[.18em] uppercase opacity-60">Invite code</small>
@@ -237,9 +306,9 @@ function HostDashboard(){
                                     <span key={i} aria-hidden="true" className="grid h-11 w-[34px] place-items-center rounded-lg bg-[#1A1407] font-num text-[26px] font-black text-floodlight">{letter}</span>
                                 ))}
                             </div>
-                            <button type="button" onClick={copyCode}
+                            <button type="button" onClick={copyLink}
                                 className="cursor-pointer rounded-[9px] border border-[#1A1407]/30 bg-[#1A1407]/[.06] px-3 py-2 font-text text-[13px] font-bold text-[#1A1407] focus-visible:outline-2 focus-visible:outline-[#1A1407]">
-                                Copy
+                                Copy link
                             </button>
                         </div>
                     </div>
@@ -248,14 +317,17 @@ function HostDashboard(){
                 <div className="grid items-start gap-[18px] min-[901px]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
                     <div className={panel}>
                         <h2 className={panelTitle}>Teams <small className={panelNote}>{teams.length} of {room.settings.maxTeams} in · joining live</small></h2>
-                        <TeamSlots teams={teams} maxTeams={room.settings.maxTeams} franchisesByCode={byCode} newestId={newestTeamId} />
+                        <TeamSlots teams={teams} maxTeams={room.settings.maxTeams} franchisesByCode={byCode} newestId={newestTeamId} onRemove={team=>setPopup({kind:'remove',team})} />
                         <div className="flex flex-wrap gap-1.5">
                             <Pill label="Purse each" value={formatMoney(room.settings.purse)} />
                             <Pill label="Bid timer" value={`${room.settings.timerSeconds} s`} />
                             <Pill label="Squad" value={`${rules.squadMin}–${rules.squadMax}`} />
                             <Pill label="Overseas" value={`${rules.overseasMin}–${rules.overseasMax}`} />
                         </div>
-                        <div><Button kind="secondary" size="sm" onClick={()=>setPopup({kind:'settings'})}>Edit settings</Button></div>
+                        <div className="flex flex-wrap items-center gap-4">
+                            <Button kind="secondary" size="sm" onClick={()=>setPopup({kind:'settings'})}>Edit settings</Button>
+                            <Button kind="quiet" onClick={()=>setPopup({kind:'delete'})}>Delete room</Button>
+                        </div>
                     </div>
 
                     {players.length===0 ? (
@@ -273,13 +345,28 @@ function HostDashboard(){
                     ) : (
                     <div className={panel}>
                         <h2 className={panelTitle}>Players <small className={panelNote}>{players.length} {players.length===1 ? 'player' : 'players'} · {sets.length} sets</small></h2>
-                        <div className="grid gap-3.5">
+                        <div className="flex flex-wrap gap-2.5">
+                            <Button kind="primary" size="sm" onClick={()=>setPopup({kind:'player'})} disabled={sets.length===0}>Add a player <span aria-hidden="true">+</span></Button>
+                            <Button kind="secondary" size="sm" onClick={()=>setPopup({kind:'sets'})}>Order of sets</Button>
+                            <Button kind="secondary" size="sm" onClick={()=>setPopup({kind:'pack'})}>Add IPL sets</Button>
+                        </div>
+                        {players.length>SEARCH_FROM && (
+                            <input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Search players" placeholder="Search name, role or country"
+                                className="h-11 w-full rounded-xl border border-line bg-white/[.04] px-3.5 font-text text-[16px] text-fg outline-none placeholder:text-fg-3 focus:border-white/35 focus:bg-white/[.07]" />
+                        )}
+                        {searching&&groups.length===0 && <p className="m-0 text-sm text-fg-3">Nobody matches “{query.trim()}”.</p>}
+                        <div className="grid gap-2">
                             {groups.map(({set,players:inSet})=>(
                                 <div key={set._id}>
-                                    <h3 className="m-0 mb-1.5 flex justify-between font-num text-lg font-extrabold tracking-[.04em] text-fg-2 uppercase">
-                                        {set.name}<span className="font-text text-xs font-semibold tracking-normal text-fg-3 normal-case">{inSet.length} {inSet.length===1 ? 'player' : 'players'}</span>
+                                    <h3 className="m-0">
+                                        <button type="button" aria-expanded={isOpen(set._id)} onClick={()=>setFolds(prev=>({...prev,[set._id]:!isOpen(set._id)}))}
+                                            className="mb-1.5 flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-1 py-1.5 text-left font-num text-lg font-extrabold tracking-[.04em] text-fg-2 uppercase hover:text-fg focus-visible:outline-2 focus-visible:outline-fg">
+                                            <span aria-hidden="true" className={`text-sm transition-transform duration-200 ease-bidzy ${isOpen(set._id) ? 'rotate-90' : ''}`}>›</span>
+                                            <span className="min-w-0 truncate">{set.name}</span>
+                                            <span className="ml-auto shrink-0 font-text text-xs font-semibold tracking-normal text-fg-3 normal-case">{inSet.length} {inSet.length===1 ? 'player' : 'players'}</span>
+                                        </button>
                                     </h3>
-                                    {inSet.length===0
+                                    {isOpen(set._id) && (inSet.length===0
                                         ? <button type="button" onClick={()=>setPopup({kind:'player',setId:set._id})}
                                             className="w-full cursor-pointer rounded-xl border border-dashed border-white/[.14] bg-transparent px-3 py-2.5 text-left font-text text-[13px] text-fg-3 hover:border-white/30 hover:text-fg-2">
                                             + Add a player to {set.name}
@@ -290,9 +377,9 @@ function HostDashboard(){
                                                     <li key={p._id} style={{'--k':Math.min(k,12)}} className="bz-land grid grid-cols-[40px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-xl bg-white/[.03] px-2 py-[7px] transition-colors duration-200 hover:bg-white/[.06]">
                                                         <PlayerAvatar player={p} className="size-10" />
                                                         <span className="min-w-0">
-                                                            <b className="block truncate font-semibold">
-                                                                {p.name}
-                                                                {isOverseas(p,homeCountry) && <span className="ml-1.5 rounded-[5px] border border-floodlight/35 px-1 text-[10px] font-bold tracking-[.1em] text-floodlight">OS</span>}
+                                                            <b className="flex items-center gap-1.5 font-semibold">
+                                                                <span className="truncate">{p.name}</span>
+                                                                {isOverseas(p,homeCountry) && <span className="shrink-0 rounded-[5px] border border-floodlight/35 px-1 text-[10px] font-bold tracking-[.1em] text-floodlight">OS</span>}
                                                             </b>
                                                             <small className="text-xs text-fg-3">
                                                                 {p.role} · {p.country}
@@ -307,27 +394,23 @@ function HostDashboard(){
                                                     </li>
                                                 ))}
                                             </ul>
-                                        )}
+                                        ))}
                                 </div>
                             ))}
-                        </div>
-                        <div className="flex flex-wrap gap-2.5">
-                            <Button kind="primary" size="sm" onClick={()=>setPopup({kind:'player'})} disabled={sets.length===0}>Add a player <span aria-hidden="true">+</span></Button>
-                            <Button kind="secondary" size="sm" onClick={()=>setPopup({kind:'sets'})}>Order of sets</Button>
-                            <Button kind="secondary" size="sm" onClick={()=>setPopup({kind:'pack'})}>Add IPL sets</Button>
                         </div>
                     </div>
                     )}
                 </div>
 
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-line bg-night-2/75 px-[18px] py-4">
-                    <ul className="m-0 flex list-none flex-wrap gap-4 p-0 text-sm text-fg-2">
+                {/* once the auction can start, the button stays in reach however long the list is */}
+                <div className={`${canStart(teams,players) ? 'sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-30' : ''} mt-5 flex items-center justify-between gap-4 rounded-[22px] border border-white/15 bg-night-2 px-[18px] py-3.5 shadow-[0_18px_40px_rgb(0_0_0/.55)] max-[620px]:gap-2.5 max-[620px]:rounded-[18px] max-[620px]:px-3 max-[620px]:py-2.5`}>
+                    <ul className="m-0 flex min-w-0 list-none flex-wrap gap-x-4 gap-y-0.5 p-0 text-sm text-fg-2 max-[620px]:text-[13px]">
                         {checks.map(c=>(
                             <li key={c.text}><span aria-hidden="true" className={c.ok ? 'font-bold text-sold' : 'text-fg-3'}>{c.ok ? '✓ ' : '• '}</span>{c.text}</li>
                         ))}
                     </ul>
-                    <Button kind="primary" arrow onClick={()=>setPopup({kind:'start'})} disabled={!canStart(teams,players)} className="px-7! pt-[22px]! pb-[17px]! text-[26px]!">
-                        Start the auction
+                    <Button kind="primary" arrow onClick={()=>setPopup({kind:'start'})} disabled={!canStart(teams,players)} className="shrink-0 px-7! pt-[20px]! pb-[15px]! text-[24px]! max-[620px]:px-4! max-[620px]:pt-[16px]! max-[620px]:pb-[11px]! max-[620px]:text-[19px]!">
+                        <span>Start<span className="max-[620px]:hidden"> the auction</span></span>
                     </Button>
                 </div>
             </section>
@@ -340,8 +423,8 @@ function HostDashboard(){
         const lot=players[progress.lot-1]
         const lotLabel=`${lot?.set?.name ? lot.set.name+' · ' : ''}Lot ${progress.lot} of ${progress.total}`
         const upcoming=upcomingPlayers(players)
-        const msLeft=session.timerEndsAt ? Math.max(0,new Date(session.timerEndsAt).getTime()-now) : 0
         const timerMs=(room.settings.timerSeconds||15)*1000
+        const msLeft=timeLeft(session.timerEndsAt,now,timerMs)
         const feedRows=feed.map(f=>({...f,team:teamsById[f.teamId]||null}))
         return (
             <section aria-label="Live auction" className="grid items-start gap-5 min-[981px]:grid-cols-[minmax(0,1fr)_340px]">
@@ -356,6 +439,7 @@ function HostDashboard(){
                             <Pill label="Unsold" value={progress.unsold} />
                             <Pill label="Spent so far" value={formatMoney(progress.spent)} />
                         </div>
+                        {upcoming.length>0 && <Button kind="secondary" size="sm" className="ml-auto" onClick={()=>setPopup({kind:'end'})}>End early</Button>}
                     </div>
                     <div className={`${panel} mt-4`}>
                         <h2 className={panelTitle}>Up next <small className={panelNote}>{upcoming.length} to go</small></h2>
@@ -397,7 +481,7 @@ function HostDashboard(){
                 <span className={eyebrow}>Auction over</span>
                 <h1 className={pageTitle}>Hammer's down</h1>
                 <p className="m-0 mb-[18px] max-w-[60ch] text-base text-fg-2">
-                    {sold.length+unsold} players went under the hammer: {sold.length} sold, {unsold} unsold. {formatMoney(spent)} spent across {buyers} {buyers===1 ? 'team' : 'teams'}.
+                    {sold.length} of {sold.length+unsold} players sold, {unsold} unsold. {formatMoney(spent)} spent across {buyers} {buyers===1 ? 'team' : 'teams'}.
                 </p>
 
                 {top && (
@@ -451,7 +535,8 @@ function HostDashboard(){
                     <ul className="m-0 flex list-none flex-wrap gap-4 p-0 text-sm text-fg-2">
                         <li><span aria-hidden="true" className="font-bold text-sold">✓ </span>Every XI is now visible to all teams</li>
                     </ul>
-                    <div className="flex flex-wrap gap-2.5 max-[620px]:grid max-[620px]:w-full">
+                    <div className="flex flex-wrap items-center gap-2.5 max-[620px]:grid max-[620px]:w-full max-[620px]:justify-items-stretch">
+                        <Button kind="quiet" className="mr-2 max-[620px]:order-last max-[620px]:mr-0 max-[620px]:justify-self-center" onClick={()=>setPopup({kind:'delete'})}>Delete room</Button>
                         <Button kind="secondary" onClick={()=>setPopup({kind:'reset'})}>Start a new round</Button>
                         <Button kind="primary" arrow as={Link} to={`/rooms/${roomId}/results`}>See results</Button>
                     </div>

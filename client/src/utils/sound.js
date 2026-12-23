@@ -37,20 +37,17 @@ const unlock=()=>{
         const d=noise.getChannelData(0)
         for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1
     }
-    if(ctx.state==='suspended') ctx.resume().catch(()=>{})
+    if(ctx.state!=='running') ctx.resume().catch(()=>{})
 }
 
-// call once a room page is open: the first tap or key press turns sound on
+// call once a room page is open: the first tap or key press turns sound on.
+// a finger only counts once it lifts (pointerup/touchend); pointerdown counts for a mouse. the listeners stay on,
+// because a phone can also stop the sound later (a call, a locked screen): the next tap brings it back
 export const primeSound=()=>{
     if(primed) return
     primed=true
-    const first=()=>{
-        unlock()
-        window.removeEventListener('pointerdown',first,true)
-        window.removeEventListener('keydown',first,true)
-    }
-    window.addEventListener('pointerdown',first,true)
-    window.addEventListener('keydown',first,true)
+    const wake=()=>{ if(ctx?.state!=='running') unlock() }
+    for(const event of ['pointerdown','pointerup','touchend','click','keydown']) window.addEventListener(event,wake,{capture:true,passive:true})
 }
 
 // ---------- the building blocks ----------

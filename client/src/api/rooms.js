@@ -23,6 +23,11 @@ export const previewRoom=async(inviteCode)=>(await api.get(`/rooms/preview/${enc
 // returns {room, member} (you are a team in it)
 export const joinRoom=async({inviteCode,franchise,teamName,color})=>(await api.post('/rooms/join',{inviteCode,franchise,teamName,color})).data
 
+// before the auction starts: change your franchise ({franchise}) or, in a custom room, your {teamName, color}
+export const switchTeam=async(roomId,team)=>(await api.patch(`/rooms/${roomId}/members/me`,team)).data.member
+// before the auction starts: give up your spot
+export const leaveRoom=async(roomId)=>(await api.delete(`/rooms/${roomId}/members/me`)).data
+
 // your XI (teams only, private): {lineup:[11 x {player:id|null, backups:[ids]}], unplaced:[ids]}
 // lineup[0] = batting position 1
 export const getMyLineup=async(roomId)=>(await api.get(`/rooms/${roomId}/lineup`)).data

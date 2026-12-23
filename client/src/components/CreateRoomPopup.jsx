@@ -17,7 +17,7 @@ const TYPES=[
 const unit=(text)=><span className="pr-2.5 text-sm text-fg-3">{text}</span>
 
 // Create a room: a short form, then a ticket with the invite code to send your friends.
-function CreateRoomPopup({ onClose, onCreated, onCopyCode }){
+function CreateRoomPopup({ onClose, onCreated, onCopyLink }){
     const navigate=useNavigate()
     const { franchises }=useFranchises()
     const [form,setForm]=useState({name:'',type:'ipl',purseCr:'120',timerSeconds:'15',maxTeams:'10'})
@@ -65,7 +65,7 @@ function CreateRoomPopup({ onClose, onCreated, onCopyCode }){
         const letters=created.inviteCode.split('')
         return (
             <Popup open onClose={onClose} title="Room ready" glow={HOUSE_GLOW} wide>
-                <p className="m-0 mb-5">Send this code to your friends. They join with it.</p>
+                <p className="m-0 mb-5">Send your friends the link, or read them the code.</p>
                 <div className="bz-ticket grid gap-2.5 rounded-[18px] p-5 text-center">
                     <small className="text-[11px] font-bold tracking-[.18em] uppercase opacity-60">Admit teams to</small>
                     <div className="font-num text-2xl font-black [overflow-wrap:anywhere] uppercase">{created.name}</div>
@@ -85,7 +85,7 @@ function CreateRoomPopup({ onClose, onCreated, onCopyCode }){
                     </div>
                 </div>
                 <div className="mt-5 grid grid-cols-2 gap-3">
-                    <Button kind="secondary" autoFocus onClick={()=>onCopyCode(created.inviteCode)}>Copy code</Button>
+                    <Button kind="secondary" autoFocus onClick={()=>onCopyLink(created.inviteCode)}>Copy link</Button>
                     <Button kind="primary" arrow onClick={()=>navigate(roomHome(created._id,'host'))}>Open room</Button>
                 </div>
             </Popup>
@@ -99,7 +99,7 @@ function CreateRoomPopup({ onClose, onCreated, onCopyCode }){
 
     return (
         <Popup open onClose={onClose} title="New room" glow={HOUSE_GLOW} wide>
-            <p className="m-0 mb-5">You host. Friends join with the code you get.</p>
+            <p className="m-0 mb-5">You host. Friends join with the link you get.</p>
             <form className="grid gap-4 text-fg" onSubmit={handleSubmit} noValidate>
                 <Field id="create-name" label="Room name" value={form.name} onChange={update('name')} onBlur={leave('name')}
                     error={errorFor('name')} placeholder="CSE Batch Auction" autoComplete="off" maxLength={60} />

@@ -1,9 +1,8 @@
-const jwt=require('jsonwebtoken');
 const mongoose=require('mongoose');
-const User=require('../models/User');
 const Membership=require('../models/Membership');
 
 const {checkOrigin}=require('./origins');
+const {readLogin}=require('../utils/loginToken');
 
 let io;
 
@@ -14,16 +13,9 @@ const authenticateSocket=async (socket,next)=>{
         if(!token){
             return next(new Error('No token provided'));
         }
-        let decoded;
-        try{
-            decoded=jwt.verify(token,process.env.JWT_SECRET);
-        }
-        catch(error){
-            return next(new Error('Invalid or expired token'));
-        }
-        const user=await User.findById(decoded.id).select('_id');
-        if(!user){
-            return next(new Error('Account no longer exists'));
+        const {user,problem}=await readLogin(token);
+        if(problem){
+            return next(new Error(problem));
         }
         socket.data.userId=user._id.toString();
         next();
@@ -85,6 +77,26 @@ module.exports={
             throw new Error("Socket.io not initialized yet");
         }
         io.to(roomId.toString()).emit(event,data);
+    },
+    //stop sending a room's events to someone who left it (userId), or to everyone when the room is gone
+    dropFromRoom:async (roomId,userId)=>{
+        if(!io) return;
+        try{
+            const sockets=await io.in(roomId.toString()).fetchSockets();
+            for(const socket of sockets){
+                if(!userId||socket.data.userId===userId.toString()) socket.leave(roomId.toString());
+            }
+        }
+        catch(error){
+            console.error('dropFromRoom failed:',error.message);
+        }
+    },
+    //hang up on every open page of this account (after a password reset). they can only come back with a new login
+    dropUser:(userId)=>{
+        if(!io) return;
+        for(const socket of io.sockets.sockets.values()){
+            if(socket.data.userId===userId.toString()) socket.disconnect(true);
+        }
     }
 
 

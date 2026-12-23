@@ -3,11 +3,12 @@ import { roomPath } from './room'
 
 // Live-auction calls for the board. Each one throws on failure; use errorMessage(err) from ./axios for the message.
 
-// {populatedSession:{status, currentPlayer:{...player}, currentPrice, highestBidder:{_id,teamName}, timerEndsAt}, recentBids:[{team, amount, createdAt}]}
+// {populatedSession:{status, currentPlayer:{...player}, currentPrice, highestBidder:{_id,teamName}, timerEndsAt}, recentBids:[{team, amount, createdAt}], serverNow}
 export const getAuction=async(roomId)=>(await api.get(roomPath(roomId,'/auction'))).data
 
-// raise your paddle: the server bids current price + one step for you
-export const placeBid=async(roomId)=>(await api.post(roomPath(roomId,'/auction/bid'))).data
+// raise your paddle for this player at this amount. refused (409) if the price moved or the next player is up,
+// so you never pay more than your paddle showed
+export const placeBid=async(roomId,{playerId,amount})=>(await api.post(roomPath(roomId,'/auction/bid'),{playerId,amount})).data
 
 // every player in the room in auction order, set + soldTo filled in
 export const getPlayers=async(roomId)=>(await api.get(roomPath(roomId,'/players'))).data

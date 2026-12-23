@@ -59,7 +59,7 @@ test('overseas min: must leave spots to reach 5 overseas',()=>{
 test('purse reserve: keep enough for the rest of the minimum squad',()=>{
     // empty squad, purse 1000: after this buy you still need 18 players x 20 = 360 -> can spend up to 640
     assert.strictEqual(checkBid({rules:RULES,squad:{size:0,overseas:0},player:away,purseRemaining:1000,amount:640}),null);
-    assert.match(checkBid({rules:RULES,squad:{size:0,overseas:0},player:away,purseRemaining:1000,amount:645}),/keep 360 in your purse for the 18 more players/);
+    assert.match(checkBid({rules:RULES,squad:{size:0,overseas:0},player:away,purseRemaining:1000,amount:645}),/keep ₹3.60 Cr in your purse for the 18 more players/);
     // once you have 19, no reserve is needed
     assert.strictEqual(checkBid({rules:RULES,squad:{size:19,overseas:5},player:home,purseRemaining:100,amount:100}),null);
 });
@@ -67,7 +67,7 @@ test('purse reserve: keep enough for the rest of the minimum squad',()=>{
 test('purse reserve also counts overseas players still needed',()=>{
     // 18 players, 0 overseas, squad min would be met at 19 but 5 overseas are still needed
     // buying an overseas player: 4 overseas still needed -> reserve 4 x 20 = 80
-    assert.match(checkBid({rules:RULES,squad:{size:18,overseas:0},player:away,purseRemaining:100,amount:25}),/keep 80/);
+    assert.match(checkBid({rules:RULES,squad:{size:18,overseas:0},player:away,purseRemaining:100,amount:25}),/keep ₹80 L/);
     assert.strictEqual(checkBid({rules:RULES,squad:{size:18,overseas:0},player:away,purseRemaining:100,amount:20}),null);
 });
 
@@ -111,7 +111,7 @@ const liveAuctionOn=async(country)=>{
     const p=await Player.create({room:room._id,name:'Up Now',role:'Bowler',basePrice:50,order:1,set:set._id,status:'live',country});
     await AuctionSession.create({room:room._id,currentPlayer:p._id,currentPrice:50,status:'live',timerEndsAt:new Date(Date.now()+60000)});
 };
-const bid=()=>run([placeBid],{room,member:team,user:{id:team.user.toString()}});
+const bid=async()=>run([placeBid],{room,body:{playerId:(await AuctionSession.findOne({room:room._id})).currentPlayer.toString(),amount:55},member:team,user:{id:team.user.toString()}});
 
 test('placeBid: full squad is refused with a clear message',async()=>{
     await giveSquad(25,8);
@@ -141,7 +141,7 @@ test('settings: host can change rules; bad combinations are refused',async()=>{
     room=await Room.findById(room._id);
     assert.match((await send({rules:{squadMin:30}})).body.message,/minimum cannot be more than the maximum/);
     assert.match((await send({rules:{overseasMin:7}})).body.message,/Overseas minimum cannot be more/);
-    assert.match((await send({purse:100})).body.message,/can't buy 18 players at 20 each/,'purse change is checked against the rules');
+    assert.match((await send({purse:100})).body.message,/₹1 Cr can't buy 18 players at ₹20 L each/,'purse change is checked against the rules');
 });
 
 test('members list shows each team squad size and overseas count',async()=>{

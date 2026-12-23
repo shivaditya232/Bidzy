@@ -9,8 +9,9 @@ export const CODE_LENGTH=6
 const STATUS_ORDER={live:0,lobby:1,ended:2}
 export const sortRooms=(rooms)=>[...rooms].sort((a,b)=>(STATUS_ORDER[a.room.status]??3)-(STATUS_ORDER[b.room.status]??3))
 
-// whatever someone types or pastes -> up to 6 capital letters/digits ("hb4-c9x " -> "HB4C9X")
-export const cleanCode=(text)=>String(text||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,CODE_LENGTH)
+// whatever someone types or pastes -> up to 6 capital letters/digits ("hb4-c9x " -> "HB4C9X").
+// a pasted invite link gives its code (".../join/HB4C9X" -> "HB4C9X")
+export const cleanCode=(text)=>String(text||'').replace(/^.*\/join\//is,'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,CODE_LENGTH)
 
 // "Morning" / "Afternoon" / "Evening" for the greeting at the top
 export const greeting=(date=new Date())=>{

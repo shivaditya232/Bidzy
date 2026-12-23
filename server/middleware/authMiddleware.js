@@ -1,5 +1,4 @@
-const jwt=require('jsonwebtoken');
-const User=require('../models/User');
+const {readLogin}=require('../utils/loginToken');
 
 const protect=async (req,res,next)=>{
     const authHeader=req.headers.authorization;
@@ -8,20 +7,12 @@ const protect=async (req,res,next)=>{
     }
     const token=authHeader.split(' ')[1];
 
-    let decoded;
     try{
-        decoded=jwt.verify(token,process.env.JWT_SECRET);
-    }
-    catch(error){
-        return res.status(401).json({message:"Invalid or expired token"});
-    }
-
-    try{
-        //make sure the account still exists, so a deleted user is locked out straight away.
+        //a real token, for an account that still exists, and not from before a password reset.
         //what you may do inside a room is checked later by loadRoomMember / requireHost / requireTeam.
-        const user=await User.findById(decoded.id).select('_id');
-        if(!user){
-            return res.status(401).json({message:"Account no longer exists"});
+        const {user,problem}=await readLogin(token);
+        if(problem){
+            return res.status(401).json({message:problem});
         }
         req.user={id:user._id.toString()};
         next();

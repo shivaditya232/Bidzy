@@ -26,3 +26,10 @@ export const resetAuction=async(roomId)=>(await api.post(roomPath(roomId,'/aucti
 export const getPack=async(roomId)=>(await api.get(roomPath(roomId,'/players/pack'))).data
 // load the picked groups of sets into the room: {added, skipped, sets}
 export const loadPack=async(roomId,groups)=>(await api.post(roomPath(roomId,'/players/pack'),{groups})).data
+
+// before the auction starts: take a team out of the room (they can rejoin with the code)
+export const removeTeam=async(roomId,memberId)=>(await api.delete(roomPath(roomId,`/members/${memberId}`))).data
+// live: this player finishes, everyone still waiting goes unsold. returns {skipped}
+export const endAuction=async(roomId)=>(await api.post(roomPath(roomId,'/auction/end'))).data
+// not live: the room and everything in it, past auctions too, gone for good
+export const deleteRoom=async(roomId)=>(await api.delete(roomPath(roomId,''))).data

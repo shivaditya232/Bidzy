@@ -498,7 +498,7 @@ function XiBuilder({ lineup, squad, homeCountry, glow, saveState='idle', onChang
                         </div>
                         <div className={`xi-hand ${toHand ? 'is-return' : ''}`} aria-label="Players not in the XI">
                             {hand.length===0
-                                ? <div className="xi-empty-hand">{squad.length ? `All ${squad.length} of your players are on the sheet.` : "You haven't bought anyone yet. Players you win land here."}</div>
+                                ? <div className="xi-empty-hand">{squad.length ? squad.length===1 ? 'Your player is on the sheet.' : `All ${squad.length} of your players are on the sheet.` : "You haven't bought anyone yet. Players you win land here."}</div>
                                 : hand.map((p,k)=>{
                                     const mid=(hand.length-1)/2
                                     const id=String(p._id)

@@ -20,7 +20,7 @@ const actionLabel=(status,isHost)=>{
 // One room in the lobby. It glows in who you are there: your franchise, your own colour, or the floodlight when you host.
 // entry is one item from GET /rooms: {room, myRole, teamName, franchise, color, purseRemaining}
 // wide: the live room spans the whole row
-function RoomCard({ entry, franchisesByCode, wide=false, onCopyCode }) {
+function RoomCard({ entry, franchisesByCode, wide=false, onCopyLink }) {
     const { room, myRole }=entry
     const isHost=myRole==='host'
     const status=STATUS[room.status]||STATUS.lobby
@@ -101,12 +101,12 @@ function RoomCard({ entry, franchisesByCode, wide=false, onCopyCode }) {
                         </div>
                         <button
                             type="button"
-                            onClick={()=>onCopyCode(room.inviteCode)}
-                            aria-label={`Copy invite code ${room.inviteCode}`}
+                            onClick={()=>onCopyLink(room.inviteCode)}
+                            aria-label={`Copy invite link for ${room.name}`}
                             className="min-w-[74px] cursor-pointer rounded-[9px] border border-white/15 bg-white/[.04] px-3 py-2 font-text text-[13px] font-semibold text-fg
                                 hover:bg-white/[.09] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                         >
-                            Copy
+                            Copy link
                         </button>
                     </div>
                 )}

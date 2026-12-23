@@ -15,6 +15,8 @@ test('lobby: live rooms first, finished last, server order kept inside a group',
 test('lobby: typed or pasted codes are cleaned to 6 capitals',()=>{
     assert.strictEqual(cleanCode('hb4-c9x'),'HB4C9X')
     assert.strictEqual(cleanCode('  k7 qx 2m 99'),'K7QX2M')
+    assert.strictEqual(cleanCode('https://bidzy.app/join/hb4c9x'),'HB4C9X') // a pasted invite link
+    assert.strictEqual(cleanCode('Join me: http://localhost:5173/join/HB4C9X?a=1'),'HB4C9X')
     assert.strictEqual(cleanCode(''),'')
     assert.strictEqual(cleanCode(null),'')
 })

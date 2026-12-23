@@ -28,3 +28,8 @@ services:
       # the Vercel address, e.g. https://bidzy.vercel.app (comma separated if more than one)
       - key: CLIENT_ORIGIN
         sync: false
+      # password reset emails: a Brevo API key, and the sender address verified there
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false

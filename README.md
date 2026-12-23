@@ -8,7 +8,7 @@
 
 ## Features
 
-- **Rooms with invite codes.** The creator hosts; friends join with a 6-letter code as one of the 10 IPL franchises (or as custom teams with their own name and colour). Many auctions run at the same time, each in its own room.
+- **Rooms with invite codes.** The creator hosts; friends join with an invite link or a 6-letter code as one of the 10 IPL franchises (or as custom teams with their own name and colour). Many auctions run at the same time, each in its own room.
 - **Real IPL 2026 squads.** The host deals in any of 274 players in one tap, grouped into sets (Marquee, Batters, Spinners...). 98 come with Wikimedia Commons photos, each credited to its photographer.
 - **The live auction.** One lot at a time, with a server-side clock that every bid resets and price steps that grow with the price. Teams get a paddle that thrusts on a bid, then the gavel with SOLD or UNSOLD, plus a live bid feed. Sounds are synthesised in the browser with Web Audio, so there are no audio files.
 - **IPL rules, enforced by the server.** Squads of 19 to 25 with 5 to 8 overseas players, and a purse reserve so you can't bid so much that you can't fill a minimum squad.
@@ -117,7 +117,7 @@ npm install
 npm run dev
 ```
 
-Fill in `MONGO_URI` and `JWT_SECRET` in `server/.env` before `npm run dev`. The API runs on http://localhost:5050.
+Fill in `MONGO_URI` and `JWT_SECRET` in `server/.env` before `npm run dev`. The API runs on http://localhost:5050. Without a Brevo key, password reset emails are printed in this terminal.
 
 Then start the client in a second terminal:
 
@@ -143,15 +143,16 @@ Server tests go through the real controllers and HTTP stack against throwaway da
 
 ## Security
 
-- Passwords hashed with bcrypt; JWTs hold only the user id, and roles are looked up per room on every request.
+- Passwords hashed with bcrypt; JWTs hold only the user id and a login version, and roles are looked up per room on every request.
 - CORS and sockets only accept the site in `CLIENT_ORIGIN`.
-- Rate limits: logins per IP and email, sign-ups per IP, bids per team, and an overall ceiling.
+- Password reset by email: links work once, expire in 30 minutes and are stored only as a hash. A reset logs out every other device, and the reply never says whether an account exists.
+- Rate limits: logins per IP and email, reset emails per address, sign-ups per IP, bids per team, and an overall ceiling.
 - Security headers on every reply; crash details are hidden in production.
 - Inputs are checked: only known player fields are saved, ids are validated, and uploaded photos are size- and type-checked.
 
 ## Deploying
 
-- **API on Render.** New → Blueprint → this repo. `render.yaml` sets everything up and generates `JWT_SECRET`; you paste `MONGO_URI` and set `CLIENT_ORIGIN` to the Vercel address. The free plan sleeps when idle, and the client shows a "waking up the server" notice while it starts.
+- **API on Render.** New → Blueprint → this repo. `render.yaml` sets everything up and generates `JWT_SECRET`; you paste `MONGO_URI` and set `CLIENT_ORIGIN` to the Vercel address, plus `BREVO_API_KEY` and `MAIL_FROM` for password reset emails (a free Brevo account). The free plan sleeps when idle, and the client shows a "waking up the server" notice while it starts.
 - **Client on Vercel.** Import the repo with root directory `client`, and set `VITE_API_URL` to the Render address.
 - **Database on Atlas.** Allow Render to connect under Network Access.
 

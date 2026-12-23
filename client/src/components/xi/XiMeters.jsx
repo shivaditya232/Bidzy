@@ -43,7 +43,7 @@ function XiMeters({ bal, preview, overseas, ghost, shake }) {
                 {bal.keeper ? <span className="xi-ck is-ok">Keeper in</span> : <span className="xi-ck is-hint">No keeper yet</span>}
                 {bal.bowlingOptions>=5
                     ? <span className="xi-ck is-ok">{bal.bowlingOptions} bowling options</span>
-                    : <span className="xi-ck is-hint">Only {bal.bowlingOptions} bowling option{bal.bowlingOptions===1 ? '' : 's'}</span>}
+                    : <span className="xi-ck is-hint">{bal.bowlingOptions===0 ? 'No bowling options yet' : `Only ${bal.bowlingOptions} bowling option${bal.bowlingOptions===1 ? '' : 's'}`}</span>}
             </div>
         </div>
     )
