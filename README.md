@@ -4,6 +4,10 @@
 
 **Run an IPL-style player auction with your friends, live.** Create a room, share the code, and every team bids with its own paddle against a ticking clock. Every player you win drops into your Playing XI, which stays secret until the hammer falls on the last lot.
 
+**▶ Live app: [bidzy-kappa.vercel.app](https://bidzy-kappa.vercel.app)**
+
+The server runs on a free plan that sleeps when nobody is around, so the first visit can take up to a minute to wake it. To try an auction alone, host in one browser and join with two more accounts in others: it needs at least two teams.
+
 ![The auction board: Virat Kohli on the block, Bengaluru leading at ₹14.75 Cr, Mumbai's paddle and XI](docs/screenshots/board.jpg)
 
 ## Features
@@ -127,7 +131,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173, make an account, create a room and deal in players from the IPL 2026 pack. To bid against yourself, join with a second account in a private window.
+Open http://localhost:5173, make an account, create a room and deal in players from the IPL 2026 pack. An auction needs at least two teams, so join with two more accounts, each in its own browser or private window.
 
 ## Tests and CI
 
@@ -151,6 +155,8 @@ Server tests go through the real controllers and HTTP stack against throwaway da
 - Inputs are checked: only known player fields are saved, ids are validated, and uploaded photos are size- and type-checked.
 
 ## Deploying
+
+The live app runs at [bidzy-kappa.vercel.app](https://bidzy-kappa.vercel.app), with its API on Render. To put up your own copy:
 
 - **API on Render.** New → Blueprint → this repo. `render.yaml` sets everything up and generates `JWT_SECRET`; you paste `MONGO_URI` and set `CLIENT_ORIGIN` to the Vercel address, plus `BREVO_API_KEY` and `MAIL_FROM` for password reset emails (a free Brevo account). The free plan sleeps when idle, and the client shows a "waking up the server" notice while it starts.
 - **Client on Vercel.** Import the repo with root directory `client`, and set `VITE_API_URL` to the Render address.
